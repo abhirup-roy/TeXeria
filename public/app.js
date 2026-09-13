@@ -8,19 +8,204 @@ const api = async (method, path, body) => {
   return j;
 };
 
-const state = { file: 'main.tex', dirty: false, marks: [], chat: [] };
+const state = { file: 'main.tex', pdf: null, dirty: false, marks: [], bib: [] };
+const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
 
 const cm = CodeMirror.fromTextArea($('code'), {
   mode: 'stex', lineNumbers: true, lineWrapping: true, autoCloseBrackets: true,
   styleActiveLine: true, indentUnit: 2, tabSize: 2,
 });
 
-const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
+/* ══ autocomplete ═══════════════════════════════════════════════ */
+const ENVS = ['itemize', 'enumerate', 'description', 'equation', 'equation*', 'align', 'align*',
+  'gather', 'gather*', 'split', 'cases', 'matrix', 'pmatrix', 'bmatrix', 'vmatrix', 'array',
+  'figure', 'table', 'tabular', 'center', 'quote', 'verbatim', 'abstract', 'theorem', 'proof',
+  'lemma', 'definition', 'remark', 'algorithm', 'lstlisting', 'minipage', 'subfigure'];
 
-/* ── files ───────────────────────────────── */
+const CMDS = ['begin', 'end', 'section', 'subsection', 'subsubsection', 'paragraph', 'chapter',
+  'textbf', 'textit', 'texttt', 'emph', 'underline', 'textsc', 'item', 'label', 'ref', 'eqref',
+  'pageref', 'autoref', 'cite', 'citep', 'citet', 'footnote', 'caption', 'includegraphics',
+  'usepackage', 'documentclass', 'newcommand', 'renewcommand', 'frac', 'sqrt', 'sum', 'prod',
+  'int', 'oint', 'lim', 'infty', 'partial', 'nabla', 'cdot', 'times', 'leq', 'geq', 'neq',
+  'approx', 'equiv', 'subset', 'subseteq', 'in', 'notin', 'forall', 'exists', 'mathbb', 'mathcal',
+  'mathbf', 'mathrm', 'left', 'right', 'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta',
+  'lambda', 'mu', 'pi', 'sigma', 'phi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Sigma',
+  'Phi', 'Omega', 'quad', 'qquad', 'hspace', 'vspace', 'newpage', 'clearpage', 'tableofcontents',
+  'bibliography', 'bibliographystyle', 'maketitle', 'title', 'author', 'date'];
+
+const scan = (re) => {
+  const out = new Set(), text = cm.getValue();
+  for (const m of text.matchAll(re)) out.add(m[1]);
+  return [...out];
+};
+
+// Completing \begin{x} should write the matching \end{x} too — that is the whole point.
+const envCompletion = (name) => ({
+  text: name, displayText: name,
+  hint(cm, data, c) {
+    const indent = cm.getLine(data.from.line).match(/^\s*/)[0];
+    cm.replaceRange(`${c.text}}\n${indent}  \n${indent}\\end{${c.text}}`, data.from, data.to);
+    cm.setCursor({ line: data.from.line + 1, ch: indent.length + 2 });
+  },
+});
+
+function hints(cm) {
+  const cur = cm.getCursor(), upto = cm.getLine(cur.line).slice(0, cur.ch);
+  const build = (pool, typed, wrap = (x) => x) => {
+    const list = pool.filter(x => x.toLowerCase().startsWith(typed.toLowerCase())).slice(0, 40);
+    return list.length ? { list: list.map(wrap), from: CodeMirror.Pos(cur.line, cur.ch - typed.length), to: cur } : null;
+  };
+
+  let m = upto.match(/\\(?:ref|eqref|pageref|autoref)\{([^}{]*)$/);
+  if (m) return build(scan(/\\label\{([^}]+)\}/g), m[1]);
+
+  m = upto.match(/\\cite[a-zA-Z]*\{(?:[^}{]*,)?([^}{,]*)$/);
+  if (m) return build(state.bib, m[1]);
+
+  m = upto.match(/\\begin\{([^}{]*)$/);
+  if (m) return build(ENVS, m[1], envCompletion);
+
+  m = upto.match(/\\end\{([^}{]*)$/);
+  if (m) return build([...new Set([...scan(/\\begin\{([^}]+)\}/g), ...ENVS])], m[1]);
+
+  m = upto.match(/\\([a-zA-Z]*)$/);
+  if (m) return build(CMDS, m[1], (x) => '\\' + x);
+  return null;
+}
+
+cm.on('inputRead', (_, chg) => {
+  if (/[\\{a-zA-Z]/.test(chg.text[0])) cm.showHint({ hint: hints, completeSingle: false });
+});
+
+// \cite{} keys come from whatever .bib files sit in the workspace.
+async function loadBib() {
+  const { files } = await api('GET', '/api/files');
+  const keys = [];
+  for (const f of files.filter(n => n.endsWith('.bib'))) {
+    const { text } = await api('GET', `/api/file?name=${encodeURIComponent(f)}`);
+    for (const m of text.matchAll(/@\w+\s*\{\s*([^,\s}]+)/g)) keys.push(m[1]);
+  }
+  state.bib = [...new Set(keys)].sort();
+}
+
+/* ══ pdf.js viewer ══════════════════════════════════════════════ */
+pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.js';
+const view = { doc: null, scale: 1, fitWidth: true, pages: [], tasks: [], gen: 0 };
+
+// Pages are sized and swapped in one shot, then painted. Building them one at a time
+// left the pane blank mid-recompile and made scroll restoration race the render.
+async function renderPdf(url, keepScroll = true) {
+  const box = $('pdfview');
+  // A recompile/zoom/resize can land mid-paint. Cancel the old tasks: pdf.js render
+  // promises on a canvas we are about to drop never settle, which used to wedge compile().
+  const gen = ++view.gen;
+  view.tasks.forEach(t => t.cancel());
+  view.tasks = [];
+
+  const ratio = keepScroll && box.scrollHeight > box.clientHeight
+    ? box.scrollTop / box.scrollHeight : 0;
+  const prev = view.doc;
+  const doc = await pdfjsLib.getDocument({ url }).promise;
+  if (gen !== view.gen) { doc.destroy(); return; }
+  view.doc = doc;
+
+  if (view.fitWidth) {
+    const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
+    view.scale = Math.max(0.25, (box.clientWidth - 44) / vp.width);
+  }
+  const dpr = window.devicePixelRatio || 1;
+
+  const jobs = [];
+  const frag = document.createDocumentFragment();
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const css = page.getViewport({ scale: view.scale });
+    const dev = page.getViewport({ scale: view.scale * dpr });
+    const wrap = document.createElement('div');
+    wrap.className = 'page'; wrap.dataset.page = i;
+    wrap.style.width = `${css.width}px`; wrap.style.height = `${css.height}px`;
+    const c = document.createElement('canvas');
+    c.width = dev.width; c.height = dev.height;
+    c.style.width = `${css.width}px`; c.style.height = `${css.height}px`;
+    wrap.append(c); frag.append(wrap);
+    jobs.push({ page, canvas: c, viewport: dev, wrap });
+  }
+
+  if (gen !== view.gen) { doc.destroy(); return; }
+  box.replaceChildren(frag);
+  // Every recompile loads a new document; without this each one leaks a worker port
+  // and enough of them stall rendering outright.
+  if (prev && prev !== doc) prev.destroy().catch(() => {});
+  view.pages = jobs.map(j => j.wrap);
+  box.scrollTop = ratio * box.scrollHeight;   // land in the same spot after a recompile
+  $('zoomLabel').textContent = `${Math.round(view.scale * 100)}%`;
+  updatePageLabel();
+
+  for (const j of jobs) {
+    if (gen !== view.gen) return;
+    const task = j.page.render({ canvasContext: j.canvas.getContext('2d'), viewport: j.viewport });
+    view.tasks.push(task);
+    try { await task.promise; } catch (e) { if (e?.name !== 'RenderingCancelledException') throw e; }
+  }
+  view.tasks = [];
+}
+
+const updatePageLabel = () => {
+  if (!view.doc) return;
+  const box = $('pdfview'), mid = box.scrollTop + box.clientHeight / 2;
+  const i = view.pages.findIndex(p => p.offsetTop + p.offsetHeight > mid);
+  $('pageLabel').textContent = `${(i < 0 ? view.pages.length : i + 1)} / ${view.doc.numPages}`;
+};
+$('pdfview').addEventListener('scroll', updatePageLabel, { passive: true });
+
+const rezoom = (fn) => {
+  view.fitWidth = false; view.scale = Math.min(4, Math.max(0.25, fn(view.scale)));
+  if (state.pdf) renderPdf(`/out/${state.pdf}?t=${Date.now()}`);
+};
+$('zoomIn').onclick = () => rezoom(s => s * 1.2);
+$('zoomOut').onclick = () => rezoom(s => s / 1.2);
+$('zoomFit').onclick = () => { view.fitWidth = true; if (state.pdf) renderPdf(`/out/${state.pdf}?t=${Date.now()}`); };
+
+/* ══ SyncTeX ════════════════════════════════════════════════════ */
+// PDF click → source line.
+$('pdfview').onclick = async (e) => {
+  const wrap = e.target.closest('.page');
+  if (!wrap || !state.pdf) return;
+  const r = wrap.getBoundingClientRect();
+  const x = (e.clientX - r.left) / view.scale, y = (e.clientY - r.top) / view.scale;
+  try {
+    const { file, line } = await api('POST', '/api/synctex',
+      { mode: 'edit', pdf: state.pdf, tex: state.file, page: Number(wrap.dataset.page), x, y });
+    if (file && file !== state.file) await openFile(file);
+    cm.setCursor({ line: Math.max(0, line - 1), ch: 0 });
+    cm.scrollIntoView({ line: line - 1, ch: 0 }, 120);
+    cm.focus();
+    setStatus(`line ${line}`, 'ok');
+  } catch (err) { setStatus(err.message, 'err'); }
+};
+
+// Cursor → PDF position.
+async function findInPdf() {
+  if (!state.pdf) return;
+  try {
+    const { page, y } = await api('POST', '/api/synctex',
+      { mode: 'view', pdf: state.pdf, tex: state.file, line: cm.getCursor().line + 1 });
+    const wrap = view.pages[page - 1];
+    if (!wrap) return;
+    const top = wrap.offsetTop + y * view.scale;
+    $('pdfview').scrollTo({ top: top - $('pdfview').clientHeight / 3, behavior: 'smooth' });
+    const flash = document.createElement('div');
+    flash.className = 'flash';
+    flash.style.top = `${y * view.scale - 8}px`;
+    wrap.append(flash);
+    setTimeout(() => flash.remove(), 1600);
+  } catch (err) { setStatus(err.message, 'err'); }
+}
+
+/* ══ files ══════════════════════════════════════════════════════ */
 async function loadFiles() {
   const { files } = await api('GET', '/api/files');
-  $('files').innerHTML = '';
+  $('files').textContent = '';
   for (const name of files) {
     const b = document.createElement('button');
     b.className = 'tab' + (name === state.file ? ' on' : '') + (name === state.file && state.dirty ? ' dirty' : '');
@@ -35,15 +220,48 @@ async function openFile(name) {
   const { text } = await api('GET', `/api/file?name=${encodeURIComponent(name)}`);
   state.file = name; state.dirty = false;
   cm.setValue(text); cm.clearHistory(); cm.focus();
-  loadFiles();
+  loadFiles(); refreshMeta();
 }
 
 async function save() {
   await api('PUT', '/api/file', { name: state.file, text: cm.getValue() });
   state.dirty = false; loadFiles();
+  if (state.file.endsWith('.bib')) loadBib();   // keep \cite{} completions current
 }
 
-/* ── compile ─────────────────────────────── */
+/* ══ outline + word count ═══════════════════════════════════════ */
+function refreshMeta() {
+  const text = cm.getValue();
+
+  const sel = $('outline');
+  sel.textContent = '';
+  sel.append(new Option('§  jump to…', ''));
+  const lines = text.split('\n');
+  lines.forEach((l, i) => {
+    const m = l.match(/^\s*\\(chapter|section|subsection|subsubsection)\*?\{(.+?)\}/);
+    if (m) sel.append(new Option('  '.repeat(['chapter', 'section', 'subsection', 'subsubsection']
+      .indexOf(m[1])) + m[2], String(i)));
+  });
+
+  // Rough prose count: drop preamble, commands, math and comments.
+  const bodyText = (text.split(/\\begin\{document\}/)[1] || text)
+    .replace(/%.*$/gm, '').replace(/\$[^$]*\$/g, '').replace(/\\\[[\s\S]*?\\\]/g, '')
+    .replace(/\\begin\{(equation|align|gather)\*?\}[\s\S]*?\\end\{\1\*?\}/g, '')
+    .replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^}]*\})?/g, ' ');
+  const n = (bodyText.match(/\b[\w'’-]+\b/g) || []).length;
+  $('words').textContent = `${n.toLocaleString()} words`;
+}
+
+$('outline').onchange = (e) => {
+  if (e.target.value === '') return;
+  const line = Number(e.target.value);
+  cm.setCursor({ line, ch: 0 });
+  cm.scrollIntoView({ line, ch: 0 }, 200);
+  cm.focus();
+  e.target.selectedIndex = 0;
+};
+
+/* ══ compile ════════════════════════════════════════════════════ */
 let compiling = false;
 async function compile() {
   if (compiling) return;
@@ -54,8 +272,10 @@ async function compile() {
     const r = await api('POST', '/api/compile', { name: target, engine: $('engine').value });
     showLog(r);
     if (r.pdf) {
-      $('empty').hidden = true;
-      $('pdf').src = `/out/${r.pdf}#toolbar=1&t=${Date.now()}`;
+      state.pdf = r.pdf;
+      $('download').href = `/out/${r.pdf}`;
+      $('download').setAttribute('download', r.pdf);
+      await renderPdf(`/out/${r.pdf}?t=${Date.now()}`);
     }
     const n = r.errors.length;
     setStatus(n ? `${n} error${n > 1 ? 's' : ''}` : r.warnings.length ? `${r.warnings.length} warnings` : 'compiled',
@@ -71,7 +291,7 @@ function showLog({ errors, warnings }) {
                  ...warnings.slice(0, 8).map(w => ({ ...w, kind: 'warn' }))];
   const bar = $('logbar');
   bar.hidden = items.length === 0;
-  bar.innerHTML = '';
+  bar.textContent = '';
   for (const it of items) {
     if (it.kind === 'error' && it.line) {
       const ln = Math.min(it.line - 1, cm.lastLine());
@@ -80,17 +300,17 @@ function showLog({ errors, warnings }) {
     }
     const row = document.createElement('div');
     row.className = 'item' + (it.kind === 'warn' ? ' warn' : '');
-    row.innerHTML = `<b>${it.line ? 'L' + it.line : it.kind}</b><span></span>`;
-    row.lastChild.textContent = it.msg;
-    row.onclick = () => it.line && cm.setCursor({ line: it.line - 1, ch: 0 }) || cm.focus();
+    const tag = document.createElement('b'); tag.textContent = it.line ? 'L' + it.line : it.kind;
+    const msg = document.createElement('span'); msg.textContent = it.msg;
+    row.append(tag, msg);
+    row.onclick = () => { if (it.line) { cm.setCursor({ line: it.line - 1, ch: 0 }); cm.focus(); } };
     bar.append(row);
   }
 }
 
-/* ── assistant ───────────────────────────── */
+/* ══ assistant ══════════════════════════════════════════════════ */
 const render = (text) => {
   const frag = document.createDocumentFragment();
-  // Split on fenced code blocks; everything else is plain text.
   text.split(/```(?:latex|tex)?\n?/).forEach((part, i) => {
     if (i % 2) {
       const pre = document.createElement('pre'); pre.textContent = part.replace(/\n$/, '');
@@ -130,68 +350,118 @@ $('ask').onsubmit = async (e) => {
 };
 
 $('prompt').onkeydown = (e) => {
-  // Enter sends, Shift+Enter newlines. Cmd/Ctrl+Enter also sends.
   if ((e.key === 'Enter' || e.key === 'Return') && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); }
 };
-$('clearChat').onclick = () => { $('chat').innerHTML = ''; };
+$('clearChat').onclick = () => { $('chat').textContent = ''; };
 
-/* ── inline edit (⌘K) ────────────────────── */
+/* ══ ⌘K inline edit, with a preview before it touches the buffer ══ */
+let pending = null;   // {from, to, text} once Claude has answered
+
 function openInline() {
   const sel = cm.getSelection();
+  pending = null;
+  $('diff').hidden = true; $('diffCancel').hidden = true;
+  $('inlineGo').textContent = 'Ask';
   $('inlineHint').textContent = sel ? `${sel.length} chars selected` : 'nothing selected — will insert at cursor';
   $('inline').hidden = false;
-  $('inlinePrompt').value = ''; $('inlinePrompt').focus();
+  $('inlinePrompt').value = ''; $('inlinePrompt').disabled = false; $('inlinePrompt').focus();
 }
-const closeInline = () => { $('inline').hidden = true; cm.focus(); };
+const closeInline = () => { $('inline').hidden = true; pending = null; cm.focus(); };
 $('inline').onclick = (e) => { if (e.target === $('inline')) closeInline(); };
+$('diffCancel').onclick = closeInline;
 
 $('inlineForm').onsubmit = async (e) => {
   e.preventDefault();
+
+  if (pending) {                      // second press = accept
+    cm.replaceRange(pending.text, pending.from, pending.to);   // single undo step
+    closeInline();
+    setStatus('applied — ⌘Z to undo', 'ok');
+    return;
+  }
+
   const prompt = $('inlinePrompt').value.trim();
   if (!prompt) return;
   const sel = cm.getSelection();
   const from = cm.getCursor('from'), to = cm.getCursor('to');
-  closeInline(); setStatus('claude…', 'busy');
+  $('inlineGo').textContent = 'Asking…'; $('inlinePrompt').disabled = true;
   try {
     const { text } = await api('POST', '/api/ai', { prompt, context: cm.getValue(), selection: sel, mode: 'edit' });
-    const clean = text.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '');
-    cm.replaceRange(clean, from, to);   // one undo step: ⌘Z reverts the whole edit
-    setStatus('applied — ⌘Z to undo', 'ok');
-  } catch (err) { setStatus(err.message, 'err'); }
+    pending = { from, to, text: text.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '') };
+    $('diffOld').textContent = sel || '(nothing — will insert here)';
+    $('diffNew').textContent = pending.text;
+    $('diff').hidden = false; $('diffCancel').hidden = false;
+    $('inlineGo').textContent = 'Apply';
+    $('inlineHint').textContent = 'review, then apply';
+  } catch (err) {
+    closeInline(); setStatus(err.message, 'err');
+  }
 };
 
-/* ── wiring ──────────────────────────────── */
-let saveTimer;
+/* ══ paste an image ═════════════════════════════════════════════ */
+cm.getWrapperElement().addEventListener('paste', async (e) => {
+  const file = [...(e.clipboardData?.files || [])][0];
+  if (!file || !file.type.startsWith('image/')) return;
+  e.preventDefault();
+  const ext = (file.name.match(/\.\w+$/) || ['.png'])[0];
+  const name = `img-${Date.now()}${ext}`;
+  setStatus('uploading image…', 'busy');
+  try {
+    const r = await fetch(`/api/upload?name=${encodeURIComponent(name)}`, { method: 'POST', body: file });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    cm.replaceSelection(`\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{${j.name}}\n  \\caption{}\n  \\label{fig:${j.name.replace(/\.\w+$/, '')}}\n\\end{figure}\n`);
+    setStatus(`inserted ${j.name}`, 'ok');
+    loadFiles();
+  } catch (err) { setStatus(err.message, 'err'); }
+});
+
+/* ══ wiring ═════════════════════════════════════════════════════ */
+let saveTimer, autoTimer;
 cm.on('change', () => {
   state.dirty = true;
   document.querySelector('.tab.on')?.classList.add('dirty');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 1200);   // autosave; compile stays manual
+  saveTimer = setTimeout(() => { save(); refreshMeta(); }, 1200);
+  if ($('auto').checked) {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(compile, 2500);
+  }
 });
 
 cm.setOption('extraKeys', {
   'Cmd-S': compile, 'Ctrl-S': compile,
   'Cmd-K': openInline, 'Ctrl-K': openInline,
+  'Shift-Cmd-Enter': findInPdf, 'Shift-Ctrl-Enter': findInPdf,
+  'Ctrl-Space': (cm) => cm.showHint({ hint: hints, completeSingle: false }),
 });
 
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); compile(); }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openInline(); }
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key === 's') { e.preventDefault(); compile(); }
+  if (mod && e.key === 'k') { e.preventDefault(); openInline(); }
+  if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
   if (e.key === 'Escape' && !$('inline').hidden) closeInline();
 });
 
 $('compile').onclick = compile;
+$('auto').onchange = (e) => {
+  try { localStorage.setItem('auto', e.target.checked ? '1' : ''); } catch {}
+  if (e.target.checked) compile();
+};
 $('toggleAi').onclick = () => {
-  const hidden = $('ai').hidden;
-  $('ai').hidden = !hidden;
-  $('grid').classList.toggle('with-ai', hidden);
-  if (hidden) $('prompt').focus();
+  const showing = $('ai').hidden;
+  $('ai').hidden = !showing;
+  $('grid').classList.toggle('with-ai', showing);
+  $('grid').style.gridTemplateColumns = '';   // drop any manual split so the layout re-flows
+  if (showing) $('prompt').focus();
+  if (state.pdf && view.fitWidth) setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 220);
 };
 $('newFile').onclick = async () => {
-  const name = window.prompt("New file name", "notes.tex");
+  const name = window.prompt('New file name', 'notes.tex');
   if (!name) return;
   await api('POST', '/api/file', { name });
-  openFile(name);
+  openFile(name); loadBib();
 };
 $('theme').onclick = () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -199,7 +469,6 @@ $('theme').onclick = () => {
   try { localStorage.setItem('theme', next); } catch {}
 };
 
-/* resizable editor|preview split */
 $('handle').onmousedown = (e) => {
   e.preventDefault();
   const move = (ev) => {
@@ -208,9 +477,16 @@ $('handle').onmousedown = (e) => {
     const pct = Math.min(85, Math.max(15, (ev.clientX / w) * 100));
     $('grid').style.gridTemplateColumns = `${pct}fr 4px ${100 - pct}fr${ai ? ' 340px' : ''}`;
   };
-  const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+  const up = () => {
+    removeEventListener('mousemove', move); removeEventListener('mouseup', up);
+    if (state.pdf && view.fitWidth) renderPdf(`/out/${state.pdf}?t=${Date.now()}`);
+  };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
 };
 
-try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}
-openFile('main.tex').then(compile);
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
+  $('auto').checked = !!localStorage.getItem('auto');
+} catch {}
+
+openFile('main.tex').then(() => Promise.all([loadBib(), compile()]));

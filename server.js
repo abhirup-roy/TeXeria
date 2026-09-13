@@ -84,6 +84,12 @@ if (process.argv[2] === '--selftest') {
   process.exit(0);
 }
 
+const rawBody = (req, cap = 20e6) => new Promise((ok, no) => {
+  const chunks = []; let n = 0;
+  req.on('data', c => { n += c.length; if (n > cap) return no(new Error('file too large')); chunks.push(c); });
+  req.on('end', () => ok(Buffer.concat(chunks)));
+});
+
 const routes = {
   'GET /api/files': async (req, res) => {
     const names = (await readdir(WORK)).filter(n => !n.startsWith('.'));
@@ -113,13 +119,42 @@ const routes = {
     const target = basename(name);
     await mkdir(OUT, { recursive: true });
     const flag = engine === 'xelatex' ? '-xelatex' : '-pdf';
-    const r = await run('latexmk', [flag, '-interaction=nonstopmode', '-file-line-error',
-      '-halt-on-error', `-outdir=${OUT}`, target]);
+    const r = await run('latexmk', [flag, '-synctex=1', '-interaction=nonstopmode',
+      '-file-line-error', '-halt-on-error', `-outdir=${OUT}`, target]);
     const logPath = join(OUT, target.replace(/\.tex$/, '.log'));
     const log = await readFile(logPath, 'utf8').catch(() => r.out + r.err);
     const pdf = target.replace(/\.tex$/, '.pdf');
     const built = await stat(join(OUT, pdf)).then(() => true).catch(() => false);
     json(res, 200, { ok: r.code === 0 && built, pdf: built ? pdf : null, ...parseLog(log), raw: r.out + r.err });
+  },
+
+  // Pasted/dropped images land in the workspace next to the .tex files.
+  'POST /api/upload': async (req, res, url) => {
+    const name = basename(url.searchParams.get('name') || '');
+    if (!/\.(png|jpe?g|pdf|gif|svg)$/i.test(name)) throw new Error('unsupported image type');
+    const target = safe(name);
+    await writeFile(target, await rawBody(req));
+    json(res, 200, { name: basename(target) });
+  },
+
+  // SyncTeX: map a PDF point to a source line, or a source line to a PDF point.
+  // synctex resolves paths relative to the directory it runs in, so run it in WORK.
+  'POST /api/synctex': async (req, res) => {
+    const { mode, pdf = 'main.pdf', tex = 'main.tex', page, x, y, line } = await body(req);
+    const pdfPath = join(OUT, basename(pdf));
+    const args = mode === 'view'
+      ? ['view', '-i', `${Number(line)}:1:${basename(tex)}`, '-o', pdfPath]
+      : ['edit', '-o', `${Number(page)}:${Number(x)}:${Number(y)}:${pdfPath}`];
+    const r = await run('synctex', args);
+    const grab = (k) => { const m = r.out.match(new RegExp(`^${k}:(.+)$`, 'm')); return m && m[1].trim(); };
+    if (mode === 'view') {
+      const p = grab('Page'), vy = grab('v'), h = grab('h');
+      if (!p) return json(res, 404, { error: 'no synctex match for that line' });
+      return json(res, 200, { page: Number(p), x: Number(h), y: Number(vy) });
+    }
+    const src = grab('Input'), ln = grab('Line');
+    if (!ln) return json(res, 404, { error: 'no synctex match for that point' });
+    json(res, 200, { file: src ? basename(src) : basename(tex), line: Number(ln) });
   },
 
   // Ask the locally installed `claude` CLI. Uses the user's own subscription; no key here.
