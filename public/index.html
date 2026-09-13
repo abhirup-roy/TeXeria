@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aether — LaTeX</title>
+<link rel="stylesheet" href="/vendor/codemirror.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="dot"></span>Aether</div>
+  <div class="files" id="files"></div>
+  <div class="spacer"></div>
+  <span class="status" id="status">ready</span>
+  <select id="engine" class="select" title="TeX engine">
+    <option value="pdflatex">pdfLaTeX</option>
+    <option value="xelatex">XeLaTeX</option>
+  </select>
+  <button class="btn" id="newFile" title="New file">+</button>
+  <button class="btn" id="theme" title="Toggle theme">◐</button>
+  <button class="btn primary" id="compile">Compile <kbd>⌘S</kbd></button>
+  <button class="btn" id="toggleAi" title="Assistant">✦</button>
+</header>
+
+<main class="grid" id="grid">
+  <section class="pane editor">
+    <textarea id="code"></textarea>
+    <div class="logbar" id="logbar" hidden></div>
+  </section>
+
+  <div class="handle" id="handle"></div>
+
+  <section class="pane preview">
+    <iframe id="pdf" title="PDF preview"></iframe>
+    <div class="empty" id="empty">Compile to see your document</div>
+  </section>
+
+  <aside class="pane ai" id="ai" hidden>
+    <div class="ai-head">Assistant <button class="btn ghost" id="clearChat">clear</button></div>
+    <div class="chat" id="chat"></div>
+    <form class="ask" id="ask">
+      <textarea id="prompt" rows="2" placeholder="Ask about the document…  (↵ send, ⇧↵ newline)"></textarea>
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+  </aside>
+</main>
+
+<div class="modal" id="inline" hidden>
+  <form class="card" id="inlineForm">
+    <label>Edit selection with Claude</label>
+    <input id="inlinePrompt" placeholder="e.g. tighten this paragraph, convert to an align* block" autocomplete="off">
+    <div class="row"><span class="hint" id="inlineHint"></span><button class="btn primary" type="submit">Apply</button></div>
+  </form>
+</div>
+
+<script src="/vendor/codemirror.js"></script>
+<script src="/vendor/stex.js"></script>
+<script src="/vendor/closebrackets.js"></script>
+<script src="/vendor/active-line.js"></script>
+<script src="/vendor/placeholder.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
