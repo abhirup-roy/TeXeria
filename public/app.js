@@ -8,7 +8,7 @@ const api = async (method, path, body) => {
   return j;
 };
 
-const state = { file: 'main.tex', pdf: null, dirty: false, marks: [], bib: [] };
+const state = { file: 'main.tex', root: 'main.tex', project: '', pdf: null, dirty: false, marks: [], bib: [] };
 const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
 
 const cm = CodeMirror.fromTextArea($('code'), {
@@ -268,8 +268,9 @@ async function compile() {
   compiling = true; setStatus('compiling…', 'busy');
   try {
     await save();
-    const target = state.file.endsWith('.tex') ? state.file : 'main.tex';
-    const r = await api('POST', '/api/compile', { name: target, engine: $('engine').value });
+    const r = await api('POST', '/api/compile', { engine: $('engine').value });
+    state.root = r.root;
+    $('rootTag').textContent = r.root;
     showLog(r);
     if (r.pdf) {
       state.pdf = r.pdf;
@@ -293,19 +294,50 @@ function showLog({ errors, warnings }) {
   bar.hidden = items.length === 0;
   bar.textContent = '';
   for (const it of items) {
-    if (it.kind === 'error' && it.line) {
+    // An error in an \\input-ed file must not highlight that line number here.
+    if (it.kind === 'error' && it.line && (!it.file || it.file === state.file)) {
       const ln = Math.min(it.line - 1, cm.lastLine());
       cm.addLineClass(ln, 'background', 'cm-err-line');
       state.marks.push(ln);
     }
     const row = document.createElement('div');
     row.className = 'item' + (it.kind === 'warn' ? ' warn' : '');
-    const tag = document.createElement('b'); tag.textContent = it.line ? 'L' + it.line : it.kind;
+    const tag = document.createElement('b');
+    tag.textContent = (it.file && it.file !== state.file ? it.file + ':' : '') + (it.line ? 'L' + it.line : it.kind);
     const msg = document.createElement('span'); msg.textContent = it.msg;
     row.append(tag, msg);
-    row.onclick = () => { if (it.line) { cm.setCursor({ line: it.line - 1, ch: 0 }); cm.focus(); } };
+    row.onclick = () => goToError(it);
+    if (it.kind === 'error' && it.line) {
+      const fix = document.createElement('button');
+      fix.className = 'fix'; fix.textContent = 'Fix';
+      fix.onclick = (e) => { e.stopPropagation(); fixError(it); };
+      row.append(fix);
+    }
     bar.append(row);
   }
+}
+
+// An error can live in an \\input-ed file, so open it before jumping.
+async function goToError(it) {
+  if (it.file && it.file !== state.file) await openFile(it.file).catch(() => {});
+  if (!it.line) return;
+  const line = Math.min(it.line - 1, cm.lastLine());
+  cm.setCursor({ line, ch: 0 });
+  cm.scrollIntoView({ line, ch: 0 }, 160);
+  cm.focus();
+}
+
+// Hand the TeX error and the lines around it to Claude, then reuse the ⌘K preview
+// so nothing reaches the buffer until you have looked at it.
+async function fixError(it) {
+  await goToError(it);
+  const line = Math.min(it.line - 1, cm.lastLine());
+  const from = { line: Math.max(0, line - 2), ch: 0 };
+  const to = { line: Math.min(cm.lastLine(), line + 2), ch: cm.getLine(Math.min(cm.lastLine(), line + 2)).length };
+  cm.setSelection(from, to);
+  openInline();
+  $('inlinePrompt').value = `Fix this LaTeX error on line ${it.line}: ${it.msg}`;
+  $('inlineForm').requestSubmit();
 }
 
 /* ══ assistant ══════════════════════════════════════════════════ */
@@ -333,26 +365,61 @@ function bubble(cls, content) {
   return d;
 }
 
+let resetChat = false;   // set by "clear", consumed by the next turn
+
 $('ask').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('prompt').value.trim();
   if (!prompt) return;
   $('prompt').value = '';
   bubble('me', prompt);
-  const pending = bubble('bot pending', 'thinking…');
+  const out = bubble('bot streaming', '');
+  const chatBox = $('chat');
+
   try {
-    const { text } = await api('POST', '/api/ai', {
-      prompt, context: cm.getValue(), selection: cm.getSelection(), mode: 'chat',
+    const r = await fetch('/api/ai/stream', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt, context: cm.getValue(), selection: cm.getSelection(),
+        mode: 'chat', reset: resetChat }),
     });
-    pending.className = 'msg bot'; pending.textContent = ''; pending.append(render(text));
-  } catch (err) { pending.className = 'msg bot'; pending.textContent = '⚠ ' + err.message; }
-  $('chat').scrollTop = 1e9;
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    resetChat = false;
+
+    // SSE frames are separated by a blank line; a chunk can split one in half.
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '', text = '', failed = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      const frames = buf.split('\n\n');
+      buf = frames.pop();
+      for (const frame of frames) {
+        const ev = frame.match(/^event: (.+)$/m)?.[1];
+        const data = frame.match(/^data: ([\s\S]+)$/m)?.[1];
+        if (!ev || data === undefined) continue;
+        const payload = JSON.parse(data);
+        if (ev === 'delta') {
+          text += payload;
+          out.textContent = text;                    // cheap while streaming
+          chatBox.scrollTop = 1e9;
+        } else if (ev === 'error') { failed = payload; }
+        else if (ev === 'done') { text = payload.text || text; }
+      }
+    }
+    out.className = 'msg bot';
+    if (failed) out.textContent = '⚠ ' + failed;
+    else { out.textContent = ''; out.append(render(text)); }   // re-render with code blocks
+  } catch (err) {
+    out.className = 'msg bot'; out.textContent = '⚠ ' + err.message;
+  }
+  chatBox.scrollTop = 1e9;
 };
 
 $('prompt').onkeydown = (e) => {
   if ((e.key === 'Enter' || e.key === 'Return') && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); }
 };
-$('clearChat').onclick = () => { $('chat').textContent = ''; };
+$('clearChat').onclick = () => { $('chat').textContent = ''; resetChat = true; };
 
 /* ══ ⌘K inline edit, with a preview before it touches the buffer ══ */
 let pending = null;   // {from, to, text} once Claude has answered
@@ -434,14 +501,20 @@ cm.setOption('extraKeys', {
   'Cmd-K': openInline, 'Ctrl-K': openInline,
   'Shift-Cmd-Enter': findInPdf, 'Shift-Ctrl-Enter': findInPdf,
   'Ctrl-Space': (cm) => cm.showHint({ hint: hints, completeSingle: false }),
+  'Cmd-F': 'find', 'Cmd-Alt-F': 'replace', 'Cmd-G': 'findNext', 'Shift-Cmd-G': 'findPrev',
+  'Cmd-L': 'jumpToLine', 'Ctrl-L': 'jumpToLine',
 });
 
 document.addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.shiftKey && e.key === 'f' && cm.hasFocus()) { e.preventDefault(); cm.execCommand('find'); }
+  if (mod && e.altKey && e.key === 'f') { e.preventDefault(); cm.execCommand('replace'); }
+  if (mod && e.key === 'g') { e.preventDefault(); cm.execCommand(e.shiftKey ? 'findPrev' : 'findNext'); }
   if (mod && e.key === 's') { e.preventDefault(); compile(); }
   if (mod && e.key === 'k') { e.preventDefault(); openInline(); }
   if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
   if (e.key === 'Escape' && !$('inline').hidden) closeInline();
+  if (e.key === 'Escape' && !$('projects').hidden) $('projects').hidden = true;
 });
 
 $('compile').onclick = compile;
@@ -469,6 +542,13 @@ $('theme').onclick = () => {
   try { localStorage.setItem('theme', next); } catch {}
 };
 
+let fitTimer;
+addEventListener('resize', () => {
+  if (!state.pdf || !view.fitWidth) return;
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 250);
+});
+
 $('handle').onmousedown = (e) => {
   e.preventDefault();
   const move = (ev) => {
@@ -484,9 +564,71 @@ $('handle').onmousedown = (e) => {
   addEventListener('mousemove', move); addEventListener('mouseup', up);
 };
 
+/* ══ projects ═══════════════════════════════════════════════════ */
+async function loadState() {
+  const st = await api('GET', '/api/state');
+  state.project = st.project; state.root = st.root;
+  $('project').textContent = st.name;
+  $('project').title = st.project;
+  $('rootTag').textContent = st.root;
+  document.title = `${st.name} — Aether`;
+
+  $('recents').textContent = '';
+  for (const path of st.recents) {
+    const b = document.createElement('button');
+    const name = document.createElement('b'); name.textContent = path.split('/').pop();
+    const where = document.createElement('span');
+    where.textContent = path.replace(/^\/Users\/[^/]+/, '~').replace(/\/[^/]*$/, '');
+    b.append(name, where);
+    b.title = path;
+    b.onclick = () => switchProject(path);
+    $('recents').append(b);
+  }
+  return st;
+}
+
+async function switchProject(path) {
+  $('projects').hidden = true;
+  setStatus('opening…', 'busy');
+  try {
+    const { root } = await api('POST', '/api/project', { path });
+    state.pdf = null;
+    $('pdfview').textContent = '';
+    $('chat').textContent = '';        // the server dropped the Claude session with the project
+    await loadState();
+    await openFile(root);
+    await Promise.all([loadBib(), compile()]);
+  } catch (e) { setStatus(e.message, 'err'); }
+}
+
+$('project').onclick = async () => {
+  await loadState();
+  $('projects').hidden = false;
+  $('projectPath').value = ''; $('projectPath').focus();
+};
+$('projectCancel').onclick = () => { $('projects').hidden = true; };
+$('projects').onclick = (e) => { if (e.target === $('projects')) $('projects').hidden = true; };
+$('projectOpen').onclick = () => {
+  const path = $('projectPath').value.trim();
+  if (path) switchProject(path);
+};
+$('projectPath').onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === 'Return') { e.preventDefault(); $('projectOpen').click(); }
+};
+
+$('setRoot').onclick = async () => {
+  if (!state.file.endsWith('.tex')) return setStatus('root must be a .tex file', 'err');
+  const { root } = await api('POST', '/api/root', { name: state.file });
+  state.root = root; $('rootTag').textContent = root;
+  setStatus(`root → ${root}`, 'ok');
+  compile();
+};
+
 try {
   document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
   $('auto').checked = !!localStorage.getItem('auto');
 } catch {}
 
-openFile('main.tex').then(() => Promise.all([loadBib(), compile()]));
+loadState()
+  .then(st => openFile(st.root))
+  .then(() => Promise.all([loadBib(), compile()]));

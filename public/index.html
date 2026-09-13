@@ -6,11 +6,13 @@
 <title>Aether — LaTeX</title>
 <link rel="stylesheet" href="/vendor/codemirror.css">
 <link rel="stylesheet" href="/vendor/show-hint.css">
+<link rel="stylesheet" href="/vendor/dialog.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand"><span class="dot"></span>Aether</div>
+  <button class="btn ghost project" id="project" title="Switch project">—</button>
   <div class="files" id="files"></div>
   <select id="outline" class="select outline" title="Jump to section"><option>§</option></select>
   <div class="spacer"></div>
@@ -23,6 +25,7 @@
     <option value="xelatex">XeLaTeX</option>
   </select>
   <button class="btn" id="newFile" title="New file">+</button>
+  <button class="btn" id="setRoot" title="Compile this file instead">⌂</button>
   <button class="btn" id="theme" title="Toggle theme">◐</button>
   <button class="btn primary" id="compile">Compile <kbd>⌘S</kbd></button>
   <button class="btn" id="toggleAi" title="Assistant">✦</button>
@@ -34,8 +37,9 @@
     <div class="logbar" id="logbar" hidden></div>
     <div class="editbar">
       <span id="words">0 words</span>
+      <span class="rootTag" id="rootTag" title="Root document — this is what gets compiled"></span>
       <span class="spacer"></span>
-      <span class="muted">⌘K ask · ⌘⇧↵ find in PDF</span>
+      <span class="muted">⌘F find · ⌘K ask · ⌘⇧↵ find in PDF</span>
     </div>
   </section>
 
@@ -82,12 +86,27 @@
   </form>
 </div>
 
+<div class="modal" id="projects" hidden>
+  <div class="card">
+    <label>Open project folder</label>
+    <input id="projectPath" placeholder="~/Documents/thesis" autocomplete="off" spellcheck="false">
+    <div class="recents" id="recents"></div>
+    <div class="row"><span class="hint">Any folder with .tex files in it</span>
+      <span><button class="btn" id="projectCancel">Cancel</button>
+      <button class="btn primary" id="projectOpen">Open</button></span></div>
+  </div>
+</div>
+
 <script src="/vendor/codemirror.js"></script>
 <script src="/vendor/stex.js"></script>
 <script src="/vendor/closebrackets.js"></script>
 <script src="/vendor/active-line.js"></script>
 <script src="/vendor/placeholder.js"></script>
 <script src="/vendor/show-hint.js"></script>
+<script src="/vendor/dialog.js"></script>
+<script src="/vendor/searchcursor.js"></script>
+<script src="/vendor/search.js"></script>
+<script src="/vendor/jump-to-line.js"></script>
 <script src="/vendor/pdf.js"></script>
 <script src="/app.js"></script>
 </body>

@@ -41,7 +41,7 @@ body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);
 .btn kbd{font:inherit;font-size:11px;opacity:.7;margin-left:5px}
 .select{background:var(--panel-2);color:var(--text);border:1px solid var(--line);
   border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
-.status{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.status{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .status.ok{color:var(--ok)} .status.err{color:var(--err)} .status.busy{color:var(--accent)}
 
 /* ── layout ──────────────────────────────── */
@@ -139,3 +139,38 @@ li.CodeMirror-hint-active{background:var(--accent);color:#fff}
 .card input:focus{outline:none;border-color:var(--accent)}
 .card .row{display:flex;justify-content:space-between;align-items:center}
 .hint{font-size:12px;color:var(--muted)}
+
+/* ── project switcher ───────────────────── */
+.project{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border:1px solid var(--line);padding:5px 9px;color:var(--muted)}
+.project:hover{color:var(--accent)}
+.recents{display:flex;flex-direction:column;gap:2px;max-height:34vh;overflow:auto}
+.recents button{display:flex;align-items:baseline;gap:8px;min-width:0;text-align:left;
+  background:none;border:none;font:inherit;font-size:12.5px;padding:7px 9px;
+  border-radius:7px;cursor:pointer;color:var(--text)}
+.recents button b{font-weight:600;flex:0 0 auto}
+.recents button span{color:var(--muted);font-size:11.5px;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recents button:hover{background:var(--panel-2)}
+.recents button:hover b{color:var(--accent)}
+.rootTag{color:var(--accent);opacity:.85}
+.rootTag::before{content:"⌂ "}
+
+/* ── compile-error fix button ───────────── */
+.logbar .item .fix{margin-left:auto;flex:0 0 auto;border:1px solid var(--line);background:var(--panel-2);
+  color:var(--muted);font:inherit;font-size:11px;padding:1px 8px;border-radius:6px;cursor:pointer}
+.logbar .item .fix:hover{border-color:var(--accent);color:var(--accent)}
+.logbar .item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* ── streaming caret ────────────────────── */
+.msg.bot.streaming::after{content:"▍";color:var(--accent);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* CodeMirror's find/replace dialog, restyled to match */
+.CodeMirror-dialog{background:var(--panel);border-bottom:1px solid var(--line);
+  color:var(--text);padding:7px 10px;font-size:12.5px;font-family:var(--sans)}
+.CodeMirror-dialog input{background:var(--panel-2);border:1px solid var(--line);border-radius:6px;
+  color:var(--text);font-family:var(--mono);font-size:12.5px;padding:4px 8px;outline:none;width:16em}
+.CodeMirror-dialog input:focus{border-color:var(--accent)}
+.CodeMirror-search-hint{color:var(--muted)}
+.cm-searching{background:color-mix(in srgb,var(--warn) 38%,transparent)}

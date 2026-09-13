@@ -9,21 +9,18 @@
 \begin{document}
 \maketitle
 
-\section{Introduction}
-\label{sec:intro}
-Start writing. \texttt{Cmd+S} compiles, \texttt{Cmd+K} edits the selection with Claude,
-\texttt{Cmd+Shift+Return} finds the cursor in the PDF, and clicking the PDF jumps back here.
+\input{chapter1}
 
-Typing \texttt{\textbackslash begin\{} completes environments, \texttt{\textbackslash ref\{}
-completes your labels, and \texttt{\textbackslash cite\{} completes keys from any
-\texttt{.bib} file in the workspace --- such as \cite{knuth1984tex}.
+\section{Second Section}
+\texttt{Cmd+F} finds, \texttt{Cmd+K} edits the selection with Claude, and
+\texttt{Cmd+Shift+Return} locates the cursor in the PDF. Clicking the PDF jumps back.
+
+See Section~\ref{sec:ch1} and \cite{knuth1984tex}.
 
 \begin{equation}
   \label{eq:euler}
   e^{i\pi} + 1 = 0
 \end{equation}
-
-Equation~\eqref{eq:euler} is Euler's identity.
 
 \bibliographystyle{plain}
 \bibliography{refs}
