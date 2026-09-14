@@ -12,6 +12,7 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PORT = Number(process.env.PORT) || 4711;
 const RECENTS = join(homedir(), '.aether.json');   // recent projects, global
 const PROJECT_CFG = '.aether.json';                // root document, per project
+const CHAT_FILE = '.aether-chat.json';             // conversation, per project
 
 // The open project. Changed by POST /api/project.
 let WORK = join(ROOT, 'workspace');
@@ -174,9 +175,11 @@ async function openProject(path) {
   chat.session = null;                     // a new project is a new conversation
   chat.docHash = null;
   chat.files = new Map();
+  edit.session = null;
   selfWrites.clear();
   await ensureHistory().catch(() => {});
   await watchProject();
+  chat.session = (await loadChat()).session;   // the conversation comes back with the project
   const { recents = [] } = await readJson(RECENTS, {});
   const next = [dir, ...recents.filter(p => p !== dir)].slice(0, 12);
   await writeFile(RECENTS, JSON.stringify({ recents: next }, null, 2));
@@ -269,6 +272,18 @@ const serialize = (fn) => {
 // author wrote. Strip every tool: this assistant only needs to produce LaTeX.
 const CLAUDE_BASE = ['--disallowed-tools', '*', '--strict-mcp-config'];
 const chat = { session: null, docHash: null, files: new Map() };
+// A ⌘K edit gets its own session so refining an edit never pollutes the conversation.
+const edit = { session: null };
+
+const chatPath = () => join(WORK, CHAT_FILE);
+const loadChat = () => readJson(chatPath(), { session: null, turns: [] });
+
+async function appendTurns(turns, session) {
+  const store = await loadChat();
+  store.turns = [...store.turns, ...turns].slice(-200);
+  store.session = session ?? store.session;
+  await writeFile(chatPath(), JSON.stringify(store, null, 2)).catch(() => {});
+}
 
 // Follow \input / \include from the root so the assistant sees the whole document,
 // not just whichever file happens to be on screen.
@@ -298,20 +313,23 @@ async function projectContext(openFile) {
 
 // Only the files that changed since this session last saw them are worth resending.
 function bundleContext({ root, files }, session) {
-  const parts = [];
-  const unchanged = [];
+  const parts = [], unchanged = [], sent = [];
   for (const f of files) {
     const h = hash(f.text);
     if (session?.session && session.files.get(f.name) === h) { unchanged.push(f.name); continue; }
     session?.files.set(f.name, h);
+    sent.push(f.name);
     parts.push(`--- FILE: ${f.name}${f.name === root ? ' (root document)' : ''} ---\n${f.text}`);
   }
   if (unchanged.length) parts.push(`(unchanged since the last message: ${unchanged.join(', ')})`);
-  return parts.join('\n\n');
+  return { text: parts.join('\n\n'), sent, unchanged, total: files.length };
 }
 
 const RULES = {
   edit: 'You are editing LaTeX. Reply with ONLY the replacement LaTeX for the selected text. No markdown fences, no commentary.',
+  // A refinement revises the answer to the ORIGINAL selection. Without this the model
+  // edits its own previous output and drifts away from what the author selected.
+  refine: 'Revise your replacement for the SAME originally selected text. Apply the new instruction to the ORIGINAL selection, not to your previous answer. Reply with ONLY the replacement LaTeX. No markdown fences, no commentary.',
   chat: 'You are a LaTeX writing assistant. Be brief. Use fenced ```latex blocks for any code.',
 };
 
@@ -535,51 +553,93 @@ const routes = {
   // across turns, so follow-up questions actually follow up.
   'POST /api/ai/stream': async (req, res) => {
     const opts = await body(req);
-    if (opts.reset) { chat.session = null; chat.docHash = null; chat.files.clear(); }
+    if (opts.reset) {
+      chat.session = null; chat.docHash = null; chat.files.clear();
+      await writeFile(chatPath(), JSON.stringify({ session: null, turns: [] }, null, 2)).catch(() => {});
+    }
     // Read from disk rather than trusting one editor buffer: the client saves first.
     const ctx = await projectContext(opts.file).catch(() => null);
-    if (ctx) opts.project = bundleContext(ctx, chat);
+    let stats = null;
+    if (ctx) { const b = bundleContext(ctx, chat); opts.project = b.text; stats = b; }
     if (opts.includeLog !== false) opts.log = lastCompile;
     const prompt = buildPrompt(opts, chat);
-    console.log(`ai: ${prompt.length} chars${chat.session ? ' (resumed)' : ' (new session)'}`);
 
-    const args = ['-p', ...CLAUDE_BASE, '--output-format', 'stream-json',
-      '--include-partial-messages', '--verbose'];
-    if (chat.session) args.push('--resume', chat.session);
-    args.push('--', prompt);
-
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache',
-      connection: 'keep-alive', 'x-accel-buffering': 'no' });
-    const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-    const p = spawn('claude', args, { cwd: WORK, env: process.env });
-    const timer = setTimeout(() => p.kill('SIGKILL'), 300_000);
-    req.on('close', () => { clearTimeout(timer); p.kill('SIGKILL'); });
-
-    let buf = '', text = '', stderr = '';
-    p.stderr.on('data', d => { stderr += d; });
-    p.stdout.on('data', (d) => {
-      buf += d;
-      const lines = buf.split('\n');
-      buf = lines.pop();                       // keep the partial line for the next chunk
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        let msg; try { msg = JSON.parse(line); } catch { continue; }
-        if (msg.session_id) chat.session = msg.session_id;
-        const delta = msg.type === 'stream_event' && msg.event?.type === 'content_block_delta'
-          && msg.event.delta?.type === 'text_delta' && msg.event.delta.text;
-        if (delta) { text += delta; send('delta', delta); }
-      }
-    });
-    p.on('error', (e) => { clearTimeout(timer); send('error', e.message); res.end(); });
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      if (code !== 0 && !text) send('error', (stderr || 'claude CLI failed').slice(0, 2000));
-      else send('done', { text, session: chat.session });
-      res.end();
+    await streamClaude(req, res, {
+      prompt,
+      session: chat.session,
+      onSession: (id) => { chat.session = id; },
+      done: () => ({ session: chat.session, chars: prompt.length,
+        sent: stats?.sent ?? [], unchanged: stats?.unchanged ?? [], files: stats?.total ?? 0 }),
+      after: (text) => appendTurns([{ role: 'user', text: opts.prompt, at: Date.now() },
+                                    { role: 'assistant', text, at: Date.now() }], chat.session),
     });
   },
+
+  // ⌘K: the same streaming, on its own session. A refinement resumes that session so
+  // it can revise, but the refine rule points it back at the ORIGINAL selection.
+  'POST /api/ai/edit': async (req, res) => {
+    const opts = await body(req);
+    if (opts.reset) edit.session = null;
+    const refining = !!edit.session;
+    const ctx = await projectContext(opts.file).catch(() => null);
+    const prompt = refining
+      ? [RULES.refine, `--- NEW INSTRUCTION ---\n${opts.prompt}`].join('\n\n')
+      : buildPrompt({ ...opts, mode: 'edit',
+          project: ctx ? bundleContext(ctx, null).text : '' });
+
+    await streamClaude(req, res, {
+      prompt,
+      session: edit.session,
+      onSession: (id) => { edit.session = id; },
+      done: () => ({ session: edit.session, chars: prompt.length, refining }),
+    });
+  },
+
+  'GET /api/chat': async (req, res) => json(res, 200, await loadChat()),
 };
+
+// One place that knows how to run the CLI and turn its stream-json into SSE.
+async function streamClaude(req, res, { prompt, session, onSession, done, after }) {
+  const args = ['-p', ...CLAUDE_BASE, '--output-format', 'stream-json',
+    '--include-partial-messages', '--verbose'];
+  if (session) args.push('--resume', session);
+  args.push('--', prompt);
+  console.log(`ai: ${prompt.length} chars${session ? ' (resumed)' : ' (new session)'}`);
+
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache',
+    connection: 'keep-alive', 'x-accel-buffering': 'no' });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  const p = spawn('claude', args, { cwd: WORK, env: process.env });
+  const timer = setTimeout(() => p.kill('SIGKILL'), 300_000);
+  req.on('close', () => { clearTimeout(timer); p.kill('SIGKILL'); });
+
+  let buf = '', text = '', stderr = '';
+  p.stderr.on('data', d => { stderr += d; });
+  p.stdout.on('data', (d) => {
+    buf += d;
+    const lines = buf.split('\n');
+    buf = lines.pop();                       // keep the partial line for the next chunk
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let msg; try { msg = JSON.parse(line); } catch { continue; }
+      if (msg.session_id) onSession(msg.session_id);
+      const delta = msg.type === 'stream_event' && msg.event?.type === 'content_block_delta'
+        && msg.event.delta?.type === 'text_delta' && msg.event.delta.text;
+      if (delta) { text += delta; send('delta', delta); }
+    }
+  });
+  p.on('error', (e) => { clearTimeout(timer); send('error', e.message); res.end(); });
+  p.on('close', async (code) => {
+    clearTimeout(timer);
+    if (code !== 0 && !text) send('error', (stderr || 'claude CLI failed').slice(0, 2000));
+    else {
+      if (after) await after(text).catch(() => {});
+      send('done', { text, ...done() });
+    }
+    res.end();
+  });
+}
 
 const serveStatic = async (res, urlPath) => {
   const rel = urlPath === '/' ? '/index.html' : urlPath;

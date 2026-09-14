@@ -92,6 +92,17 @@
   <section class="pane editor">
     <div class="tabs" id="files" role="tablist" aria-label="Open files"></div>
     <textarea id="code" aria-label="LaTeX source"></textarea>
+    <div class="kbar" id="kbar" hidden role="dialog" aria-label="Edit with Claude">
+      <form class="kform" id="kform">
+        <svg class="ico kmark" aria-hidden="true"><use href="#i-ai"/></svg>
+        <input id="kprompt" autocomplete="off" spellcheck="false"
+               placeholder="Rewrite the selection…" aria-label="Instruction for Claude">
+        <span class="kstate" id="kstate" aria-live="polite"></span>
+        <button class="btn" type="button" id="kcancel">Esc</button>
+        <button class="btn go" type="submit" id="kgo">Ask</button>
+      </form>
+      <div class="khint" id="khint"></div>
+    </div>
     <div class="logbar" id="logbar" hidden aria-label="Compile problems"></div>
     <div class="editbar">
       <span id="status" role="status" aria-live="polite">Ready</span>
@@ -129,6 +140,7 @@
 
   <aside class="pane ai" id="ai" hidden aria-label="Assistant">
     <div class="ai-head">Assistant
+      <span class="ctx" id="ctxReadout" title="What was sent on the last message"></span>
       <button class="btn bare" id="clearChat">Clear</button></div>
     <div class="chat" id="chat" role="log" aria-live="polite"></div>
     <form class="ask" id="ask">
@@ -137,24 +149,6 @@
     </form>
   </aside>
 </main>
-
-<div class="modal" id="inline" hidden role="dialog" aria-modal="true" aria-labelledby="inlineTitle">
-  <form class="card wide" id="inlineForm">
-    <h2 id="inlineTitle">Edit selection with Claude</h2>
-    <input id="inlinePrompt" placeholder="e.g. tighten this paragraph, convert to an align* block" autocomplete="off">
-    <div class="diff" id="diff" hidden>
-      <div class="now"><h3>On disk</h3><pre id="diffOld"></pre></div>
-      <div class="next"><h3>Proposed</h3><pre id="diffNew"></pre></div>
-    </div>
-    <div class="row">
-      <span class="hint" id="inlineHint"></span>
-      <span class="btns">
-        <button class="btn" type="button" id="diffCancel" hidden>Discard</button>
-        <button class="btn go" type="submit" id="inlineGo">Ask</button>
-      </span>
-    </div>
-  </form>
-</div>
 
 <div class="modal" id="revision" hidden role="dialog" aria-modal="true" aria-labelledby="revLabel">
   <div class="card wide">

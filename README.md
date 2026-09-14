@@ -74,14 +74,23 @@ so an app window and a terminal session can coexist.
 - `⌘⇧↵` → the PDF scrolls to your cursor and flashes the spot.
 
 **Claude**
-- `⌘K` edits the selection: you get a side-by-side *current vs proposed* preview and
-  apply only if you want. Applied as one edit, so `⌘Z` reverts it whole.
+- `⌘K` edits the selection in place. A prompt strip opens above it; the replacement
+  streams in below as a **proposal**, while your original stays put and dims. The
+  proposal is a widget, never buffer text — nothing unreviewed is ever in your
+  document, saved, or compiled. `↵` accepts as one edit (so `⌘Z` reverts it whole),
+  `Esc` leaves no trace.
+- Type again to refine: "shorter", "keep my notation". Each refinement re-asks
+  against your **original** selection rather than the last proposal, so it cannot
+  drift. `⌥↑`/`⌥↓` compares attempts; `↵` accepts whichever is showing.
 - `✦` opens a chat panel. The assistant sees the **whole project** — the root document
   and everything it `\input`s — plus the last compile's errors, so "why won't this
   build" is answerable without copy-paste. Replies stream token by token and the
   conversation continues across turns.
 - Only files that actually changed are resent, so a follow-up costs a fraction of the
-  first message (typically ~1000 characters down to ~190). Code blocks
+  first message (typically ~1100 characters down to ~260). The assistant header shows
+  what each message actually sent and what the dedupe skipped.
+- Conversations persist per project in `.aether-chat.json` and come back on reload,
+  Claude's own session included, so a follow-up still follows up after a restart. Code blocks
   get an *Insert at cursor* button. **clear** starts a fresh conversation, as does
   switching project.
 

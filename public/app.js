@@ -637,12 +637,13 @@ async function goToError(it) {
 async function fixError(it) {
   await goToError(it);
   const line = Math.min(it.line - 1, cm.lastLine());
+  const last = Math.min(cm.lastLine(), line + 2);
   const from = { line: Math.max(0, line - 2), ch: 0 };
-  const to = { line: Math.min(cm.lastLine(), line + 2), ch: cm.getLine(Math.min(cm.lastLine(), line + 2)).length };
+  const to = { line: last, ch: cm.getLine(last).length };
   cm.setSelection(from, to);
-  openInline();
-  $('inlinePrompt').value = `Fix this LaTeX error on line ${it.line}: ${it.msg}`;
-  $('inlineForm').requestSubmit();
+  openKbar({ from, to });
+  $('kprompt').value = `Fix this LaTeX error on line ${it.line}: ${it.msg}`;
+  $('kform').requestSubmit();
 }
 
 /* ══ assistant ══════════════════════════════════════════════════ */
@@ -696,6 +697,32 @@ function bubble(cls, content) {
 
 let resetChat = false;   // set by "clear", consumed by the next turn
 
+// What the last message actually cost. The per-file dedupe saves most of it and
+// was previously invisible.
+function showContext({ chars = 0, sent = [], unchanged = [], files = 0 }) {
+  const kb = chars >= 1000 ? `${(chars / 1000).toFixed(1)}k` : `${chars}`;
+  const bits = [`${files} file${files === 1 ? '' : 's'}`, `${kb} sent`];
+  if (unchanged.length) bits.push(`${unchanged.length} unchanged`);
+  const el = $('ctxReadout');
+  el.textContent = bits.join(' · ');
+  el.title = [sent.length ? `Sent: ${sent.join(', ')}` : 'Nothing resent',
+    unchanged.length ? `Unchanged, not resent: ${unchanged.join(', ')}` : ''].filter(Boolean).join('\n');
+}
+
+// A project's conversation comes back with it.
+async function restoreChat() {
+  try {
+    const { turns = [] } = await api('GET', '/api/chat');
+    $('chat').textContent = '';
+    if (!turns.length) return chatEmptyState();
+    for (const t of turns) {
+      if (t.role === 'user') bubble('me', t.text);
+      else bubble('bot', render(t.text));
+    }
+    $('chat').scrollTop = 1e9;
+  } catch { chatEmptyState(); }
+}
+
 $('ask').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('prompt').value.trim();
@@ -734,7 +761,7 @@ $('ask').onsubmit = async (e) => {
           out.textContent = text;                    // cheap while streaming
           chatBox.scrollTop = 1e9;
         } else if (ev === 'error') { failed = payload; }
-        else if (ev === 'done') { text = payload.text || text; }
+        else if (ev === 'done') { text = payload.text || text; showContext(payload); }
       }
     }
     out.className = 'msg bot';
@@ -749,55 +776,181 @@ $('ask').onsubmit = async (e) => {
 $('prompt').onkeydown = (e) => {
   if ((e.key === 'Enter' || e.key === 'Return') && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); }
 };
-$('clearChat').onclick = () => { $('chat').textContent = ''; resetChat = true; chatEmptyState(); };
+$('clearChat').onclick = () => {
+  $('chat').textContent = ''; $('ctxReadout').textContent = '';
+  resetChat = true; chatEmptyState();
+};
 
-/* ══ ⌘K inline edit, with a preview before it touches the buffer ══ */
-let pending = null;   // {from, to, text} once Claude has answered
+/* ══ ⌘K — ghosted streaming edit ════════════════════════════════ */
+// The buffer never holds a character the author has not accepted. The proposal
+// streams into a DOM widget sitting under the selection; the original stays put
+// and dims. Accept replaces the range in one undo step; Esc leaves no trace.
+const kedit = {
+  open: false, from: null, to: null, original: '',
+  attempts: [], at: -1, widget: null, mark: null, streaming: false,
+};
 
-function openInline() {
-  const sel = cm.getSelection();
-  pending = null;
-  $('diff').hidden = true; $('diffCancel').hidden = true;
-  $('inlineGo').textContent = 'Ask';
-  $('inlineHint').textContent = sel ? `${sel.length} chars selected` : 'nothing selected — will insert at cursor';
-  openModal('inline');
-  $('inlinePrompt').value = ''; $('inlinePrompt').disabled = false; $('inlinePrompt').focus();
+function ghostNode() {
+  const el = document.createElement('div');
+  el.className = 'ghost';
+  const tag = document.createElement('span');
+  tag.className = 'ghost-tag';
+  tag.textContent = 'proposed';
+  const body = document.createElement('div');
+  body.className = 'ghost-body';
+  el.append(tag, body);
+  return el;
 }
-const closeInline = () => { $('inline').hidden = true; pending = null; returnFocusTo = null; cm.focus(); };
-$('inline').onclick = (e) => { if (e.target === $('inline')) closeInline(); };
-$('diffCancel').onclick = closeInline;
 
-$('inlineForm').onsubmit = async (e) => {
+function showGhost(text) {
+  if (!kedit.widget) {
+    const node = ghostNode();
+    kedit.widget = cm.addLineWidget(kedit.to.line, node, { coverGutter: false });
+  }
+  kedit.widget.node.querySelector('.ghost-body').textContent = text;
+  kedit.widget.changed();
+  placeKbar();                      // the proposal changed height
+}
+
+function clearGhost() {
+  kedit.widget?.clear();
+  kedit.mark?.clear();
+  kedit.widget = kedit.mark = null;
+}
+
+function openKbar(anchor) {
+  const from = anchor?.from ?? cm.getCursor('from');
+  const to = anchor?.to ?? cm.getCursor('to');
+  Object.assign(kedit, { open: true, from, to, original: cm.getRange(from, to),
+    attempts: [], at: -1, streaming: false });
+  clearGhost();
+  if (kedit.original) {
+    kedit.mark = cm.markText(from, to, { className: 'cm-replaced' });
+  }
+  $('kprompt').value = '';
+  $('kstate').textContent = '';
+  $('khint').textContent = kedit.original
+    ? `${kedit.original.length} chars selected`
+    : 'nothing selected — Claude will insert at the cursor';
+  $('kgo').textContent = 'Ask';
+  $('kbar').hidden = false;
+  placeKbar();
+  $('kprompt').focus();
+}
+
+// Above the selection: the space below belongs to the proposal.
+function placeKbar() {
+  if (!kedit.open) return;
+  const bar = $('kbar');
+  const host = bar.parentElement.getBoundingClientRect();
+  const h = bar.offsetHeight || 72;
+  let top = cm.charCoords(kedit.from, 'page').top - host.top - h - 6;
+  if (top < 6) {
+    // No room above, so sit under the proposal rather than on top of it.
+    const ghost = kedit.widget?.node;
+    const below = ghost ? ghost.getBoundingClientRect().bottom
+                        : cm.charCoords(kedit.to, 'page').bottom;
+    top = below - host.top + 6;
+  }
+  bar.style.top = `${Math.max(6, Math.min(top, host.height - h - 6))}px`;
+}
+cm.on('scroll', placeKbar);
+
+function closeKbar() {
+  kedit.open = false;
+  kedit.streaming = false;
+  clearGhost();
+  $('kbar').hidden = true;
+  cm.focus();
+}
+
+function acceptKedit() {
+  const text = kedit.attempts[kedit.at];
+  if (text == null) return;
+  const { from, to } = kedit;
+  const label = kedit.label || 'edit';
+  closeKbar();
+  (async () => {
+    await save();
+    await api('POST', '/api/snapshot', { label: `before: ${label}` }).catch(() => {});
+    cm.replaceRange(text, from, to);        // one undo step
+    await save();
+    await api('POST', '/api/snapshot', { label }).catch(() => {});
+    setStatus('Applied — ⌘Z to undo', 'ok');
+  })();
+}
+
+function stepAttempt(delta) {
+  if (kedit.attempts.length < 2) return;
+  kedit.at = (kedit.at + delta + kedit.attempts.length) % kedit.attempts.length;
+  showGhost(kedit.attempts[kedit.at]);
+  $('khint').textContent = `attempt ${kedit.at + 1} of ${kedit.attempts.length} · ⌥↑ ⌥↓ to compare`;
+}
+
+$('kform').onsubmit = async (e) => {
   e.preventDefault();
+  if (kedit.streaming) return;
+  const instruction = $('kprompt').value.trim();
+  // With a proposal showing and an empty box, Enter accepts it.
+  if (!instruction) { if (kedit.at >= 0) acceptKedit(); return; }
 
-  if (pending) {                      // second press = accept
-    await save();
-    await api('POST', '/api/snapshot', { label: `before: ${pending.label}` }).catch(() => {});
-    cm.replaceRange(pending.text, pending.from, pending.to);   // single undo step
-    await save();
-    await api('POST', '/api/snapshot', { label: pending.label }).catch(() => {});
-    closeInline();
-    setStatus('applied — ⌘Z to undo', 'ok');
-    return;
-  }
+  const first = kedit.attempts.length === 0;
+  kedit.label = instruction.slice(0, 60);
+  kedit.streaming = true;
+  $('kstate').textContent = first ? 'asking…' : 'refining…';
+  $('kprompt').value = '';
 
-  const prompt = $('inlinePrompt').value.trim();
-  if (!prompt) return;
-  const sel = cm.getSelection();
-  const from = cm.getCursor('from'), to = cm.getCursor('to');
-  $('inlineGo').textContent = 'Asking…'; $('inlinePrompt').disabled = true;
+  let text = '';
   try {
-    const { text } = await api('POST', '/api/ai', { prompt, context: cm.getValue(), selection: sel, mode: 'edit' });
-    pending = { from, to, label: prompt.slice(0, 60),
-      text: text.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '') };
-    $('diffOld').textContent = sel || '(nothing — will insert here)';
-    $('diffNew').textContent = pending.text;
-    $('diff').hidden = false; $('diffCancel').hidden = false;
-    $('inlineGo').textContent = 'Apply';
-    $('inlineHint').textContent = 'review, then apply';
+    const r = await fetch('/api/ai/edit', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: instruction, selection: kedit.original,
+        file: state.file, reset: first }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '', failed = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      const frames = buf.split('\n\n');
+      buf = frames.pop();
+      for (const frame of frames) {
+        const ev = frame.match(/^event: (.+)$/m)?.[1];
+        const data = frame.match(/^data: ([\s\S]+)$/m)?.[1];
+        if (!ev || data === undefined) continue;
+        const payload = JSON.parse(data);
+        if (ev === 'delta') { text += payload; showGhost(stripFence(text)); }
+        else if (ev === 'error') failed = payload;
+        else if (ev === 'done') text = payload.text || text;
+      }
+    }
+    if (failed) throw new Error(failed);
+    const clean = stripFence(text);
+    kedit.attempts.push(clean);
+    kedit.at = kedit.attempts.length - 1;
+    showGhost(clean);
+    $('kgo').textContent = 'Accept';
+    $('kstate').textContent = '';
+    $('khint').textContent = kedit.attempts.length > 1
+      ? `attempt ${kedit.at + 1} of ${kedit.attempts.length} · ⌥↑ ⌥↓ to compare · ↵ accepts`
+      : '↵ accepts · type again to refine · Esc discards';
   } catch (err) {
-    closeInline(); setStatus(err.message, 'err');
+    $('kstate').textContent = '';
+    $('khint').textContent = `⚠ ${err.message}`;
+  } finally {
+    kedit.streaming = false;
+    $('kprompt').focus();
   }
+};
+
+const stripFence = (t) => t.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '');
+$('kcancel').onclick = closeKbar;
+$('kprompt').onkeydown = (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); closeKbar(); }
+  if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); stepAttempt(-1); }
+  if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); stepAttempt(1); }
 };
 
 /* ══ paste an image ═════════════════════════════════════════════ */
@@ -857,7 +1010,7 @@ function newlineInList(cm) {
 cm.setOption('extraKeys', {
   'Enter': newlineInList,
   'Cmd-S': compile, 'Ctrl-S': compile,
-  'Cmd-K': openInline, 'Ctrl-K': openInline,
+  'Cmd-K': () => openKbar(), 'Ctrl-K': () => openKbar(),
   'Shift-Cmd-Enter': findInPdf, 'Shift-Ctrl-Enter': findInPdf,
   'Ctrl-Space': (cm) => cm.showHint({ hint: hints, completeSingle: false }),
   'Cmd-F': 'find', 'Cmd-Alt-F': 'replace', 'Cmd-G': 'findNext', 'Shift-Cmd-G': 'findPrev',
@@ -876,9 +1029,8 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key === 'g') { e.preventDefault(); cm.execCommand(e.shiftKey ? 'findPrev' : 'findNext'); }
   if (mod && e.key === 'b') { e.preventDefault(); $('toggleFiles').click(); }
   if (mod && e.key === 's') { e.preventDefault(); compile(); }
-  if (mod && e.key === 'k') { e.preventDefault(); openInline(); }
+  if (mod && e.key === 'k') { e.preventDefault(); openKbar(); }
   if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
-  if (e.key === 'Escape' && !$('inline').hidden) closeInline();
   if (e.key === 'Escape' && !$('projects').hidden) closeModal('projects');
   if (e.key === 'Escape' && !$('revision').hidden) closeModal('revision');
   if (e.key === 'Escape' && !$('conflict').hidden) closeModal('conflict');
@@ -905,7 +1057,7 @@ $('auto').onchange = (e) => {
 };
 $('toggleAi').onclick = () => {
   const showing = $('ai').hidden;
-  if (showing) chatEmptyState();
+  if (showing && !$('chat').children.length) restoreChat();
   $('ai').hidden = !showing;
   $('toggleAi').classList.toggle('on', showing);
   $('grid').classList.toggle('with-ai', showing);
@@ -1197,8 +1349,10 @@ async function switchProject(path) {
     state.pdf = null; state.open = []; state.bad = new Set(); collapsed.clear();
     $('pdfview').textContent = '';
     chatEmptyState();
-    $('chat').textContent = '';        // the server dropped the Claude session with the project
+    $('chat').textContent = '';        // the project's own conversation loads with it
+    $('ctxReadout').textContent = '';
     await loadState();
+    await restoreChat();
     await openFile(root);
     await Promise.all([loadBib(), compile()]);
   } catch (e) { setStatus(e.message, 'err'); }
@@ -1234,6 +1388,6 @@ try {
 } catch {}
 
 loadState()
-  .then(st => openFile(st.root))
+  .then(st => { restoreChat(); return openFile(st.root); })
   .then(() => { const i = cm.getScrollInfo(); markAxis(scrollFraction(i.top, i.height, i.clientHeight)); })
   .then(() => Promise.all([loadBib(), compile()]));

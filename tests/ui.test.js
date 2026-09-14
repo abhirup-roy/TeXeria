@@ -213,6 +213,91 @@ ui('Enter continues a list and an empty item ends it', async () => {
   assert.match(result.afterContinue, /\\item /, 'a new \\item should be inserted');
 });
 
+ui('a ⌘K proposal never enters the buffer until it is accepted', async () => {
+  // The whole safety argument for streaming into the document: the proposal is a
+  // DOM widget, so an unreviewed edit cannot be in the buffer, saved, or compiled.
+  const r = await page.eval(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    cm.setValue('\\section{Keep me}\nOriginal line.\n');
+    cm.setSelection({ line: 1, ch: 0 }, { line: 1, ch: cm.getLine(1).length });
+    openKbar();
+    kedit.attempts = ['MUST NEVER LAND']; kedit.at = 0;
+    showGhost(kedit.attempts[0]);
+    const during = {
+      ghostVisible: !!document.querySelector('.ghost-body'),
+      ghostText: document.querySelector('.ghost-body').textContent,
+      originalStruck: !!document.querySelector('.cm-replaced'),
+      buffer: cm.getValue(),
+    };
+    closeKbar();                                   // Esc path
+    const afterDiscard = cm.getValue();
+    cm.setSelection({ line: 1, ch: 0 }, { line: 1, ch: cm.getLine(1).length });
+    openKbar();
+    kedit.attempts = ['Accepted line.']; kedit.at = 0;
+    showGhost(kedit.attempts[0]);
+    acceptKedit();
+    return { during, afterDiscard, afterAccept: cm.getValue() };
+  });
+
+  assert.ok(r.during.ghostVisible, 'the proposal should be on screen');
+  assert.equal(r.during.ghostText, 'MUST NEVER LAND');
+  assert.ok(r.during.originalStruck, 'the original should be marked as being replaced');
+  assert.doesNotMatch(r.during.buffer, /MUST NEVER LAND/, 'proposal must not be in the buffer');
+  assert.match(r.during.buffer, /Original line\./, 'the original must still be there');
+
+  assert.doesNotMatch(r.afterDiscard, /MUST NEVER LAND/, 'discard must leave no trace');
+  assert.match(r.afterDiscard, /Original line\./);
+
+  await page.until(() => document.querySelector('.CodeMirror').CodeMirror
+    .getValue().includes('Accepted line.'), { label: 'accept applies' });
+  const undone = await page.eval(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    cm.undo();                                     // a single step, not one per token
+    return cm.getValue();
+  });
+  assert.match(undone, /Original line\./, 'one undo should restore the original');
+});
+
+ui('a refinement asks against the original selection, not the last proposal', async () => {
+  // Stubbed so the contract is pinned without spending a model call per run.
+  const calls = await page.eval(async () => {
+    const real = window.fetch;
+    const seen = [];
+    const sse = (t) => `event: delta\ndata: ${JSON.stringify(t)}\n\n` +
+                       `event: done\ndata: ${JSON.stringify({ text: t })}\n\n`;
+    window.fetch = async (url, opts) => {
+      if (String(url).includes('/api/ai/edit')) {
+        seen.push(JSON.parse(opts.body));
+        return new Response(sse(`draft ${seen.length}`),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      }
+      return real(url, opts);
+    };
+    try {
+      const cm = document.querySelector('.CodeMirror').CodeMirror;
+      cm.setValue('The original sentence.\n');
+      cm.setSelection({ line: 0, ch: 0 }, { line: 0, ch: cm.getLine(0).length });
+      openKbar();
+      document.getElementById('kprompt').value = 'shorten it';
+      await document.getElementById('kform').onsubmit(new Event('submit'));
+      document.getElementById('kprompt').value = 'now use italics';
+      await document.getElementById('kform').onsubmit(new Event('submit'));
+      const attempts = kedit.attempts.slice();
+      closeKbar();
+      return { seen, attempts };
+    } finally { window.fetch = real; }
+  });
+
+  assert.equal(calls.seen.length, 2);
+  assert.equal(calls.seen[0].reset, true, 'the first ask starts a fresh edit session');
+  assert.equal(calls.seen[1].reset, false, 'the refinement resumes it');
+  for (const call of calls.seen) {
+    assert.equal(call.selection, 'The original sentence.',
+      'every ask carries the ORIGINAL selection, so refinements cannot drift');
+  }
+  assert.deepEqual(calls.attempts, ['draft 1', 'draft 2'], 'both attempts are kept to compare');
+});
+
 ui('spell-check flags nonsense and leaves real words alone', async () => {
   await page.until(() => typeof state !== 'undefined' && state.bad && state.bad.size > 0,
     { label: 'spell results' });

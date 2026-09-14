@@ -5,3 +5,4 @@ desktop/target/
 node_modules/
 .impeccable/review/
 .impeccable/hook.cache.json
+workspace/.aether-chat.json
