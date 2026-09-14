@@ -8,7 +8,8 @@ const api = async (method, path, body) => {
   return j;
 };
 
-const state = { file: 'main.tex', root: 'main.tex', project: '', pdf: null, dirty: false, marks: [], bib: [] };
+const state = { file: 'main.tex', root: 'main.tex', project: '', pdf: null, dirty: false,
+  marks: [], bib: [], files: [], open: [], bad: new Set() };
 const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
 
 const cm = CodeMirror.fromTextArea($('code'), {
@@ -90,10 +91,11 @@ async function loadBib() {
 
 /* ══ pdf.js viewer ══════════════════════════════════════════════ */
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.js';
-const view = { doc: null, scale: 1, fitWidth: true, pages: [], tasks: [], gen: 0 };
+const view = { doc: null, scale: 1, fitWidth: true, pages: [], tasks: [], gen: 0, observer: null };
 
-// Pages are sized and swapped in one shot, then painted. Building them one at a time
-// left the pane blank mid-recompile and made scroll restoration race the render.
+// Pages are sized and swapped in one shot, then painted lazily. Building them one at
+// a time left the pane blank mid-recompile; painting them all eagerly meant a 200-page
+// document rendered 200 canvases on every compile.
 async function renderPdf(url, keepScroll = true) {
   const box = $('pdfview');
   // A recompile/zoom/resize can land mid-paint. Cancel the old tasks: pdf.js render
@@ -101,6 +103,7 @@ async function renderPdf(url, keepScroll = true) {
   const gen = ++view.gen;
   view.tasks.forEach(t => t.cancel());
   view.tasks = [];
+  view.observer?.disconnect();
 
   const ratio = keepScroll && box.scrollHeight > box.clientHeight
     ? box.scrollTop / box.scrollHeight : 0;
@@ -113,41 +116,65 @@ async function renderPdf(url, keepScroll = true) {
     const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
     view.scale = Math.max(0.25, (box.clientWidth - 44) / vp.width);
   }
-  const dpr = window.devicePixelRatio || 1;
 
-  const jobs = [];
+  // Size every page up front so scroll geometry is correct before anything is painted.
+  const first = await doc.getPage(1);
+  const base = first.getViewport({ scale: view.scale });
   const frag = document.createDocumentFragment();
+  const wraps = [];
   for (let i = 1; i <= doc.numPages; i++) {
-    const page = await doc.getPage(i);
-    const css = page.getViewport({ scale: view.scale });
-    const dev = page.getViewport({ scale: view.scale * dpr });
     const wrap = document.createElement('div');
-    wrap.className = 'page'; wrap.dataset.page = i;
-    wrap.style.width = `${css.width}px`; wrap.style.height = `${css.height}px`;
-    const c = document.createElement('canvas');
-    c.width = dev.width; c.height = dev.height;
-    c.style.width = `${css.width}px`; c.style.height = `${css.height}px`;
-    wrap.append(c); frag.append(wrap);
-    jobs.push({ page, canvas: c, viewport: dev, wrap });
+    wrap.className = 'page pending'; wrap.dataset.page = i;
+    wrap.style.width = `${base.width}px`; wrap.style.height = `${base.height}px`;
+    wrap.style.setProperty('--scale-factor', view.scale);
+    frag.append(wrap); wraps.push(wrap);
   }
 
   if (gen !== view.gen) { doc.destroy(); return; }
   box.replaceChildren(frag);
-  // Every recompile loads a new document; without this each one leaks a worker port
-  // and enough of them stall rendering outright.
-  if (prev && prev !== doc) prev.destroy().catch(() => {});
-  view.pages = jobs.map(j => j.wrap);
+  view.pages = wraps;
   box.scrollTop = ratio * box.scrollHeight;   // land in the same spot after a recompile
   $('zoomLabel').textContent = `${Math.round(view.scale * 100)}%`;
   updatePageLabel();
+  // Every recompile loads a new document; without this each one leaks a worker port
+  // and enough of them stall rendering outright.
+  if (prev && prev !== doc) prev.destroy().catch(() => {});
 
-  for (const j of jobs) {
+  const paint = async (wrap) => {
+    if (gen !== view.gen || !wrap.classList.contains('pending')) return;
+    wrap.classList.remove('pending');
+    const page = await doc.getPage(Number(wrap.dataset.page));
     if (gen !== view.gen) return;
-    const task = j.page.render({ canvasContext: j.canvas.getContext('2d'), viewport: j.viewport });
+    const dpr = window.devicePixelRatio || 1;
+    const css = page.getViewport({ scale: view.scale });
+    const dev = page.getViewport({ scale: view.scale * dpr });
+    wrap.style.width = `${css.width}px`; wrap.style.height = `${css.height}px`;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = dev.width; canvas.height = dev.height;
+    canvas.style.width = `${css.width}px`; canvas.style.height = `${css.height}px`;
+    wrap.append(canvas);
+
+    const task = page.render({ canvasContext: canvas.getContext('2d'), viewport: dev });
     view.tasks.push(task);
     try { await task.promise; } catch (e) { if (e?.name !== 'RenderingCancelledException') throw e; }
-  }
-  view.tasks = [];
+    if (gen !== view.gen) return;
+
+    // Invisible, positioned text on top of the canvas: selectable and searchable.
+    const layer = document.createElement('div');
+    layer.className = 'textLayer';
+    wrap.append(layer);
+    try {
+      await pdfjsLib.renderTextLayer({
+        textContentSource: page.streamTextContent(), container: layer, viewport: css,
+      }).promise;
+    } catch { layer.remove(); }
+  };
+
+  view.observer = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) paint(e.target);
+  }, { root: box, rootMargin: '600px 0px' });
+  wraps.forEach(w => view.observer.observe(w));
 }
 
 const updatePageLabel = () => {
@@ -192,6 +219,8 @@ async function findInPdf() {
       { mode: 'view', pdf: state.pdf, tex: state.file, line: cm.getCursor().line + 1 });
     const wrap = view.pages[page - 1];
     if (!wrap) return;
+    wrap.scrollIntoView({ block: 'nearest' });   // force the lazy renderer to paint it
+    await new Promise(r => setTimeout(r, 60));
     const top = wrap.offsetTop + y * view.scale;
     $('pdfview').scrollTo({ top: top - $('pdfview').clientHeight / 3, behavior: 'smooth' });
     const flash = document.createElement('div');
@@ -203,15 +232,60 @@ async function findInPdf() {
 }
 
 /* ══ files ══════════════════════════════════════════════════════ */
+const collapsed = new Set();
+
 async function loadFiles() {
   const { files } = await api('GET', '/api/files');
+  state.files = files;
+
+  // Open files stay as tabs; the tree is the full project.
   $('files').textContent = '';
-  for (const name of files) {
+  for (const name of state.open) {
     const b = document.createElement('button');
     b.className = 'tab' + (name === state.file ? ' on' : '') + (name === state.file && state.dirty ? ' dirty' : '');
-    b.textContent = name;
+    b.textContent = name.split('/').pop();
+    b.title = name;
     b.onclick = () => openFile(name);
     $('files').append(b);
+  }
+  renderTree(files);
+}
+
+// Flat "a/b/c.tex" list in, indented collapsible tree out.
+function renderTree(files) {
+  const box = $('tree');
+  box.textContent = '';
+  const dirs = new Set();
+  for (const f of files) {
+    const parts = f.split('/');
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+  }
+  const hidden = (path) => [...collapsed].some(d => path.startsWith(d + '/'));
+
+  const rows = [...dirs, ...files].sort((a, b) => a.localeCompare(b));
+  for (const path of rows) {
+    if (hidden(path)) continue;
+    const isDir = dirs.has(path);
+    const depth = path.split('/').length - 1;
+    const b = document.createElement('button');
+    b.className = 'node' + (isDir ? ' dir' : '') + (collapsed.has(path) ? ' closed' : '')
+      + (path === state.file ? ' on' : '');
+    b.style.paddingLeft = `${7 + depth * 12}px`;
+    if (isDir) {
+      const caret = document.createElement('span'); caret.className = 'caret'; caret.textContent = '▾';
+      b.append(caret);
+    }
+    b.append(document.createTextNode(path.split('/').pop()));
+    if (path === state.root) {
+      const dot = document.createElement('span'); dot.className = 'rootdot'; dot.textContent = '⌂';
+      dot.title = 'root document'; b.append(dot);
+    }
+    b.title = path;
+    b.onclick = () => {
+      if (isDir) { collapsed.has(path) ? collapsed.delete(path) : collapsed.add(path); renderTree(state.files); }
+      else openFile(path);
+    };
+    box.append(b);
   }
 }
 
@@ -219,8 +293,9 @@ async function openFile(name) {
   if (state.dirty) await save();
   const { text } = await api('GET', `/api/file?name=${encodeURIComponent(name)}`);
   state.file = name; state.dirty = false;
+  if (!state.open.includes(name)) state.open = [...state.open, name].slice(-8);
   cm.setValue(text); cm.clearHistory(); cm.focus();
-  loadFiles(); refreshMeta();
+  loadFiles(); refreshMeta(); checkSpelling();
 }
 
 async function save() {
@@ -281,6 +356,7 @@ async function compile() {
     const n = r.errors.length;
     setStatus(n ? `${n} error${n > 1 ? 's' : ''}` : r.warnings.length ? `${r.warnings.length} warnings` : 'compiled',
       n ? 'err' : 'ok');
+    if (!$('history').hidden) loadHistory();
   } catch (e) { setStatus(e.message, 'err'); }
   finally { compiling = false; }
 }
@@ -441,7 +517,11 @@ $('inlineForm').onsubmit = async (e) => {
   e.preventDefault();
 
   if (pending) {                      // second press = accept
+    await save();
+    await api('POST', '/api/snapshot', { label: `before: ${pending.label}` }).catch(() => {});
     cm.replaceRange(pending.text, pending.from, pending.to);   // single undo step
+    await save();
+    await api('POST', '/api/snapshot', { label: pending.label }).catch(() => {});
     closeInline();
     setStatus('applied — ⌘Z to undo', 'ok');
     return;
@@ -454,7 +534,8 @@ $('inlineForm').onsubmit = async (e) => {
   $('inlineGo').textContent = 'Asking…'; $('inlinePrompt').disabled = true;
   try {
     const { text } = await api('POST', '/api/ai', { prompt, context: cm.getValue(), selection: sel, mode: 'edit' });
-    pending = { from, to, text: text.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '') };
+    pending = { from, to, label: prompt.slice(0, 60),
+      text: text.replace(/^```(?:latex|tex)?\n?/, '').replace(/\n?```$/, '') };
     $('diffOld').textContent = sel || '(nothing — will insert here)';
     $('diffNew').textContent = pending.text;
     $('diff').hidden = false; $('diffCancel').hidden = false;
@@ -490,6 +571,8 @@ cm.on('change', () => {
   document.querySelector('.tab.on')?.classList.add('dirty');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { save(); refreshMeta(); }, 1200);
+  clearTimeout(spellTimer);
+  spellTimer = setTimeout(checkSpelling, 1500);
   if ($('auto').checked) {
     clearTimeout(autoTimer);
     autoTimer = setTimeout(compile, 2500);
@@ -510,11 +593,13 @@ document.addEventListener('keydown', (e) => {
   if (mod && !e.shiftKey && e.key === 'f' && cm.hasFocus()) { e.preventDefault(); cm.execCommand('find'); }
   if (mod && e.altKey && e.key === 'f') { e.preventDefault(); cm.execCommand('replace'); }
   if (mod && e.key === 'g') { e.preventDefault(); cm.execCommand(e.shiftKey ? 'findPrev' : 'findNext'); }
+  if (mod && e.key === 'b') { e.preventDefault(); $('toggleFiles').click(); }
   if (mod && e.key === 's') { e.preventDefault(); compile(); }
   if (mod && e.key === 'k') { e.preventDefault(); openInline(); }
   if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
   if (e.key === 'Escape' && !$('inline').hidden) closeInline();
   if (e.key === 'Escape' && !$('projects').hidden) $('projects').hidden = true;
+  if (e.key === 'Escape' && !$('revision').hidden) $('revision').hidden = true;
 });
 
 $('compile').onclick = compile;
@@ -530,11 +615,21 @@ $('toggleAi').onclick = () => {
   if (showing) $('prompt').focus();
   if (state.pdf && view.fitWidth) setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 220);
 };
-$('newFile').onclick = async () => {
-  const name = window.prompt('New file name', 'notes.tex');
+$('newFolderFile').onclick = async () => {
+  const name = window.prompt('New file — include a folder to create one', 'chapters/intro.tex');
   if (!name) return;
-  await api('POST', '/api/file', { name });
-  openFile(name); loadBib();
+  try {
+    const r = await api('POST', '/api/file', { name });
+    await openFile(r.name); loadBib();
+  } catch (e) { setStatus(e.message, 'err'); }
+};
+
+$('toggleFiles').onclick = () => {
+  const on = $('side').hidden;
+  $('side').hidden = !on;
+  $('grid').classList.toggle('with-files', on);
+  $('grid').style.gridTemplateColumns = '';
+  if (state.pdf && view.fitWidth) setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 220);
 };
 $('theme').onclick = () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -552,10 +647,13 @@ addEventListener('resize', () => {
 $('handle').onmousedown = (e) => {
   e.preventDefault();
   const move = (ev) => {
-    const ai = $('grid').classList.contains('with-ai');
-    const w = ai ? window.innerWidth - 340 : window.innerWidth;
-    const pct = Math.min(85, Math.max(15, (ev.clientX / w) * 100));
-    $('grid').style.gridTemplateColumns = `${pct}fr 4px ${100 - pct}fr${ai ? ' 340px' : ''}`;
+    const g = $('grid');
+    const side = g.classList.contains('with-files') ? 216 : 0;
+    const ai = g.classList.contains('with-ai') ? 340 : 0;
+    const w = window.innerWidth - side - ai;
+    const pct = Math.min(85, Math.max(15, ((ev.clientX - side) / w) * 100));
+    g.style.gridTemplateColumns =
+      `${side ? '216px ' : ''}${pct}fr 4px ${100 - pct}fr${ai ? ' 340px' : ''}`;
   };
   const up = () => {
     removeEventListener('mousemove', move); removeEventListener('mouseup', up);
@@ -563,6 +661,154 @@ $('handle').onmousedown = (e) => {
   };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
 };
+
+/* ══ spelling ═══════════════════════════════════════════════════ */
+// Only prose is checked. Commands, their braced arguments, math and comments are
+// skipped by the same tokeniser that CodeMirror's overlay uses, so the two agree.
+const SKIP_ARG = /^\\(?:label|ref|eqref|pageref|autoref|cite[a-zA-Z]*|input|include|usepackage|documentclass|includegraphics|bibliography|bibliographystyle|begin|end|texttt|verb)\s*(?:\[[^\]]*\])?\s*\{[^}]*\}/;
+
+function eachProseWord(text, fn) {
+  const lines = text.split('\n');
+  let inMath = false;
+  for (const line of lines) {
+    if (/^\s*\\begin\{(equation|align|gather|multline|eqnarray|displaymath)\*?\}/.test(line)) inMath = true;
+    else if (/^\s*\\end\{(equation|align|gather|multline|eqnarray|displaymath)\*?\}/.test(line)) { inMath = false; continue; }
+    if (inMath) continue;
+    let rest = line, guard = 0;
+    while (rest && guard++ < 4000) {
+      let m;
+      if ((m = rest.match(/^%.*/))) break;
+      if ((m = rest.match(SKIP_ARG)) || (m = rest.match(/^\$[^$]*\$/))
+          || (m = rest.match(/^\\[a-zA-Z@]+\*?/)) || (m = rest.match(/^\\./))) {
+        rest = rest.slice(m[0].length); continue;
+      }
+      if ((m = rest.match(/^[A-Za-z][A-Za-z'\u2019]*/))) {
+        if (m[0].length > 2) fn(m[0]);
+        rest = rest.slice(m[0].length); continue;
+      }
+      rest = rest.slice(1);
+    }
+  }
+}
+
+CodeMirror.defineMode('spell-overlay', () => ({
+  token(stream) {
+    let m;
+    if (stream.sol() && stream.match(/^\s*/)) { /* fall through */ }
+    if ((m = stream.match(/^%.*/))) return null;
+    if (stream.match(SKIP_ARG) || stream.match(/^\$[^$]*\$/)
+        || stream.match(/^\\[a-zA-Z@]+\*?/) || stream.match(/^\\./)) return null;
+    if ((m = stream.match(/^[A-Za-z][A-Za-z'\u2019]*/))) {
+      return m[0].length > 2 && state.bad.has(m[0].toLowerCase()) ? 'spell-bad' : null;
+    }
+    stream.next();
+    return null;
+  },
+}));
+
+let spellTimer, spellOverlayOn = false;
+async function checkSpelling() {
+  if (!state.file.endsWith('.tex')) return;
+  const words = new Set();
+  eachProseWord(cm.getValue(), w => words.add(w));
+  if (!words.size) return;
+  try {
+    const { unknown, available } = await api('POST', '/api/spell', { words: [...words] });
+    if (!available) { $('spellState').textContent = 'no dictionary'; return; }
+    state.bad = new Set(unknown.map(w => w.toLowerCase()));
+    if (!spellOverlayOn) { cm.addOverlay('spell-overlay'); spellOverlayOn = true; }
+    else { cm.removeOverlay('spell-overlay'); cm.addOverlay('spell-overlay'); }
+    $('spellState').textContent = unknown.length ? `${unknown.length} spelling` : '';
+  } catch { /* spelling is a nicety; never block editing on it */ }
+}
+
+// Right-click a flagged word to teach it to this project.
+cm.getWrapperElement().addEventListener('contextmenu', (e) => {
+  const pos = cm.coordsChar({ left: e.clientX, top: e.clientY });
+  const word = cm.findWordAt(pos);
+  const text = cm.getRange(word.anchor, word.head).trim();
+  if (!text || !state.bad.has(text.toLowerCase())) return;
+  e.preventDefault();
+  const menu = $('spellMenu');
+  menu.textContent = '';
+  const add = document.createElement('button');
+  add.textContent = `Add “${text}” to dictionary`;
+  add.onclick = async () => {
+    menu.hidden = true;
+    await api('POST', '/api/spell/add', { word: text });
+    checkSpelling();
+  };
+  menu.append(add);
+  menu.style.left = `${e.clientX}px`; menu.style.top = `${e.clientY}px`;
+  menu.hidden = false;
+});
+addEventListener('mousedown', (e) => { if (!$('spellMenu').contains(e.target)) $('spellMenu').hidden = true; });
+
+/* ══ history ════════════════════════════════════════════════════ */
+let revision = null;
+
+async function loadHistory() {
+  const { entries } = await api('GET', `/api/history?file=${encodeURIComponent(state.file)}`);
+  const box = $('history');
+  box.textContent = '';
+  if (!entries.length) { box.textContent = 'No history yet.'; return; }
+  for (const e of entries) {
+    const b = document.createElement('button');
+    b.className = 'rev';
+    const t = document.createElement('b'); t.textContent = e.subject;
+    const when = document.createElement('span');
+    when.textContent = new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit' });
+    b.append(t, when);
+    b.onclick = () => showRevision(e);
+    box.append(b);
+  }
+}
+
+async function showRevision(entry) {
+  revision = { ...entry, file: state.file };
+  $('revLabel').textContent = `${state.file} — ${entry.subject}`;
+  $('revHint').textContent = new Date(entry.at).toLocaleString();
+  $('revDiff').textContent = 'loading…';
+  $('revision').hidden = false;
+  try {
+    const { diff } = await api('GET',
+      `/api/history/file?rev=${entry.hash}&file=${encodeURIComponent(state.file)}`);
+    const box = $('revDiff');
+    box.textContent = '';
+    for (const line of (diff || '(no changes to this file in that revision)').split('\n')) {
+      const el = document.createElement('div');
+      el.textContent = line;
+      if (line.startsWith('+') && !line.startsWith('+++')) el.className = 'add';
+      else if (line.startsWith('-') && !line.startsWith('---')) el.className = 'del';
+      else if (line.startsWith('@@')) el.className = 'hunk';
+      box.append(el);
+    }
+  } catch (e) { $('revDiff').textContent = e.message; }
+}
+
+$('revCancel').onclick = () => { $('revision').hidden = true; };
+$('revision').onclick = (e) => { if (e.target === $('revision')) $('revision').hidden = true; };
+$('revRestore').onclick = async () => {
+  if (!revision) return;
+  $('revision').hidden = true;
+  try {
+    const { text } = await api('POST', '/api/history/restore',
+      { rev: revision.hash, file: revision.file });
+    if (revision.file === state.file) { cm.setValue(text); state.dirty = false; }
+    setStatus(`restored to ${revision.hash.slice(0, 7)}`, 'ok');
+    loadHistory(); compile();
+  } catch (e) { setStatus(e.message, 'err'); }
+};
+
+for (const tab of document.querySelectorAll('.side-tab')) {
+  tab.onclick = () => {
+    document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('on', t === tab));
+    $('tree').hidden = tab.dataset.tab !== 'files';
+    $('history').hidden = tab.dataset.tab !== 'history';
+    if (tab.dataset.tab === 'history') loadHistory();
+  };
+}
 
 /* ══ projects ═══════════════════════════════════════════════════ */
 async function loadState() {
@@ -592,7 +838,7 @@ async function switchProject(path) {
   setStatus('opening…', 'busy');
   try {
     const { root } = await api('POST', '/api/project', { path });
-    state.pdf = null;
+    state.pdf = null; state.open = []; state.bad = new Set(); collapsed.clear();
     $('pdfview').textContent = '';
     $('chat').textContent = '';        // the server dropped the Claude session with the project
     await loadState();

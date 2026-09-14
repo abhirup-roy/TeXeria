@@ -79,7 +79,9 @@ body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);
 .pdfbar .spacer{flex:1}
 .pdfview{flex:1;overflow:auto;padding:16px 0;display:flex;flex-direction:column;
   align-items:center;gap:14px;position:relative;scroll-behavior:auto}
-.page{position:relative;box-shadow:0 2px 18px #0006;background:#fff;line-height:0}
+/* flex:0 0 auto — an unpainted placeholder has no intrinsic size, and the flex
+   column would otherwise shrink every one of them to nothing */
+.page{position:relative;flex:0 0 auto;box-shadow:0 2px 18px #0006;background:#fff;line-height:0}
 .page canvas{display:block;cursor:crosshair}
 .empty{margin:auto;color:var(--muted);font-size:13px;pointer-events:none}
 /* synctex jump target */
@@ -174,3 +176,55 @@ li.CodeMirror-hint-active{background:var(--accent);color:#fff}
 .CodeMirror-dialog input:focus{border-color:var(--accent)}
 .CodeMirror-search-hint{color:var(--muted)}
 .cm-searching{background:color-mix(in srgb,var(--warn) 38%,transparent)}
+
+/* ── sidebar: files + history ────────────── */
+.grid.with-files{grid-template-columns:216px 1fr 4px 1fr}
+.grid.with-files.with-ai{grid-template-columns:216px 1fr 4px 1fr 340px}
+.side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.side-tabs{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.side-tab{background:none;border:none;color:var(--muted);font:inherit;font-size:12px;
+  padding:4px 9px;border-radius:6px;cursor:pointer}
+.side-tab:hover{color:var(--text);background:var(--panel-2)}
+.side-tab.on{color:var(--text);background:var(--panel-2)}
+.side-tabs .btn{margin-left:auto;padding:2px 7px}
+.side-body{flex:1;overflow:auto;padding:6px}
+
+.node{display:flex;align-items:center;gap:6px;width:100%;background:none;border:none;
+  color:var(--muted);font:inherit;font-size:12.5px;padding:4px 7px;border-radius:6px;
+  cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node:hover{background:var(--panel-2);color:var(--text)}
+.node.on{background:var(--accent-soft);color:var(--accent)}
+.node.dir{color:var(--text);font-weight:500}
+.node .caret{flex:0 0 auto;width:9px;font-size:9px;opacity:.6;transition:transform .12s}
+.node.closed .caret{transform:rotate(-90deg)}
+.node .rootdot{margin-left:auto;color:var(--accent);flex:0 0 auto}
+
+.rev{display:flex;flex-direction:column;gap:1px;width:100%;background:none;border:none;
+  text-align:left;font:inherit;padding:6px 8px;border-radius:6px;cursor:pointer;color:var(--text)}
+.rev:hover{background:var(--panel-2)}
+.rev b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rev span{font-size:10.5px;color:var(--muted)}
+
+.card.wide{width:min(820px,94vw)}
+.diff-view{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:9px;
+  padding:10px;font-family:var(--mono);font-size:11.5px;line-height:1.5;
+  max-height:52vh;overflow:auto;white-space:pre}
+.diff-view .add{color:var(--ok)} .diff-view .del{color:var(--err)}
+.diff-view .hunk{color:var(--accent)}
+
+/* ── pdf text layer (selectable text over the canvas) ── */
+.textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;opacity:1;
+  transform-origin:0 0;forced-color-adjust:none}
+.textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;
+  cursor:text;transform-origin:0 0}
+.textLayer ::selection{background:color-mix(in srgb,var(--accent) 45%,transparent)}
+.page.pending canvas{opacity:0}
+
+/* ── spelling ───────────────────────────── */
+.cm-spell-bad{text-decoration:underline wavy color-mix(in srgb,var(--err) 80%,transparent);
+  text-decoration-skip-ink:none;text-underline-offset:3px}
+.menu{position:fixed;z-index:40;background:var(--panel);border:1px solid var(--line);
+  border-radius:9px;padding:4px;box-shadow:0 14px 40px #0008;min-width:170px}
+.menu button{display:block;width:100%;text-align:left;background:none;border:none;
+  color:var(--text);font:inherit;font-size:12.5px;padding:6px 10px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:var(--accent);color:#fff}

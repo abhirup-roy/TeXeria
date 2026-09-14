@@ -12,6 +12,7 @@
 <body>
 <header class="bar">
   <div class="brand"><span class="dot"></span>Aether</div>
+  <button class="btn" id="toggleFiles" title="Files &amp; history (⌘B)">☰</button>
   <button class="btn ghost project" id="project" title="Switch project">—</button>
   <div class="files" id="files"></div>
   <select id="outline" class="select outline" title="Jump to section"><option>§</option></select>
@@ -24,14 +25,23 @@
     <option value="pdflatex">pdfLaTeX</option>
     <option value="xelatex">XeLaTeX</option>
   </select>
-  <button class="btn" id="newFile" title="New file">+</button>
   <button class="btn" id="setRoot" title="Compile this file instead">⌂</button>
   <button class="btn" id="theme" title="Toggle theme">◐</button>
   <button class="btn primary" id="compile">Compile <kbd>⌘S</kbd></button>
   <button class="btn" id="toggleAi" title="Assistant">✦</button>
 </header>
 
-<main class="grid" id="grid">
+<main class="grid with-files" id="grid">
+  <aside class="pane side" id="side">
+    <div class="side-tabs">
+      <button class="side-tab on" data-tab="files">Files</button>
+      <button class="side-tab" data-tab="history">History</button>
+      <button class="btn ghost" id="newFolderFile" title="New file or folder">+</button>
+    </div>
+    <div class="side-body" id="tree"></div>
+    <div class="side-body" id="history" hidden></div>
+  </aside>
+
   <section class="pane editor">
     <textarea id="code"></textarea>
     <div class="logbar" id="logbar" hidden></div>
@@ -39,6 +49,7 @@
       <span id="words">0 words</span>
       <span class="rootTag" id="rootTag" title="Root document — this is what gets compiled"></span>
       <span class="spacer"></span>
+      <span class="muted" id="spellState"></span>
       <span class="muted">⌘F find · ⌘K ask · ⌘⇧↵ find in PDF</span>
     </div>
   </section>
@@ -85,6 +96,18 @@
     </div>
   </form>
 </div>
+
+<div class="modal" id="revision" hidden>
+  <div class="card wide">
+    <label id="revLabel">Revision</label>
+    <pre class="diff-view" id="revDiff"></pre>
+    <div class="row"><span class="hint" id="revHint"></span>
+      <span><button class="btn" id="revCancel">Close</button>
+      <button class="btn primary" id="revRestore">Restore this version</button></span></div>
+  </div>
+</div>
+
+<div class="menu" id="spellMenu" hidden></div>
 
 <div class="modal" id="projects" hidden>
   <div class="card">

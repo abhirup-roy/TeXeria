@@ -3,8 +3,9 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, readdir, mkdir, stat } from 'node:fs/promises';
-import { extname, join, resolve, basename, dirname } from 'node:path';
+import { extname, join, resolve, basename, dirname, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -19,12 +20,41 @@ let OUT = join(WORK, '.build');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.pdf': 'application/pdf', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-// Trust boundary: never let a client name escape the open project.
-const safe = (name) => {
-  const clean = basename(String(name || ''));
-  if (!clean || clean.startsWith('.')) throw new Error('bad filename');
-  return join(WORK, clean);
+// Trust boundary. Subfolders are allowed; anything that resolves outside the open
+// project, or into a dot-directory, is not. Checked after resolve() so that
+// "..", "a/../../b", absolute paths and encoded variants all collapse first.
+const safe = (name, base = WORK) => {
+  const raw = String(name || '').trim();
+  if (!raw) throw new Error('bad filename');
+  // Names are project-relative. An absolute path is rejected rather than quietly
+  // reinterpreted, so "/etc/passwd" can never become "<project>/etc/passwd".
+  if (raw.startsWith('/') || raw.startsWith('\\') || /^[a-zA-Z]:/.test(raw)) {
+    throw new Error('path escapes project');
+  }
+  const full = resolve(base, raw);
+  const rel = relative(base, full);
+  if (rel === '' || rel.startsWith('..') || resolve(base, rel) !== full) {
+    throw new Error('path escapes project');
+  }
+  if (rel.split(sep).some(seg => seg.startsWith('.'))) throw new Error('bad filename');
+  return full;
 };
+
+// Project-relative, posix-style — what the client and git both speak.
+const relName = (full) => relative(WORK, full).split(sep).join('/');
+
+const SKIP_DIRS = new Set(['node_modules', '.build', '.git']);
+async function listFiles(dir = WORK, depth = 0) {
+  if (depth > 6) return [];
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
+    const full = join(dir, e.name);
+    if (e.isDirectory()) out.push(...await listFiles(full, depth + 1));
+    else out.push(relName(full));
+  }
+  return out.sort();
+}
 
 const json = (res, code, body) => {
   const s = JSON.stringify(body);
@@ -84,7 +114,7 @@ const parseLog = (log) => {
 };
 
 /* ── project + root document ──────────────────────────────────── */
-const texFiles = async () => (await readdir(WORK)).filter(n => n.endsWith('.tex'));
+const texFiles = async () => (await listFiles()).filter(n => n.endsWith('.tex'));
 
 // The root is what latexmk actually compiles, no matter which file is on screen.
 async function resolveRoot() {
@@ -99,18 +129,94 @@ async function resolveRoot() {
   return texs[0] || 'main.tex';
 }
 
-const setRoot = async (name) =>
-  writeFile(join(WORK, PROJECT_CFG), JSON.stringify({ root: basename(name) }, null, 2));
+async function setRoot(name) {
+  const cfg = await readJson(join(WORK, PROJECT_CFG), {});
+  cfg.root = relName(safe(name));
+  await writeFile(join(WORK, PROJECT_CFG), JSON.stringify(cfg, null, 2));
+}
 
 async function openProject(path) {
   const dir = resolve(path.replace(/^~/, homedir()));
   if (!(await stat(dir)).isDirectory()) throw new Error('not a directory');
   WORK = dir; OUT = join(WORK, '.build');
   chat.session = null;                     // a new project is a new conversation
+  chat.docHash = null;
+  await ensureHistory().catch(() => {});
   const { recents = [] } = await readJson(RECENTS, {});
   const next = [dir, ...recents.filter(p => p !== dir)].slice(0, 12);
   await writeFile(RECENTS, JSON.stringify({ recents: next }, null, 2));
   return dir;
+}
+
+/* ── spelling ─────────────────────────────────────────────────── */
+const DICTS = ['/usr/share/dict/words', '/usr/dict/words'];
+let dictCache;
+async function loadDict() {
+  if (dictCache !== undefined) return dictCache;
+  dictCache = null;
+  for (const path of DICTS) {
+    const text = await readFile(path, 'utf8').catch(() => null);
+    if (!text) continue;
+    dictCache = new Set(text.split('\n').map(w => w.trim().toLowerCase()).filter(Boolean));
+    break;
+  }
+  return dictCache;
+}
+
+// /usr/share/dict/words is a bare word list with almost no inflections, so
+// "clicking" and "collapses" are absent even though "click" and "collapse" are.
+// Strip common suffixes and accept the word if any stem is known.
+const stems = (l) => {
+  const out = [l];
+  const add = (x) => { if (x.length > 2) out.push(x); };
+  add(l.replace(/['\u2019]s$/, ''));
+  if (l.endsWith('s')) { add(l.slice(0, -1)); add(l.slice(0, -2)); }        // -s, -es
+  if (l.endsWith('ies')) add(l.slice(0, -3) + 'y');
+  for (const suf of ['ing', 'ed', 'er', 'est', 'ly', 'ness', 'ment', 'ation']) {
+    if (!l.endsWith(suf) || l.length <= suf.length + 2) continue;
+    const base = l.slice(0, -suf.length);
+    add(base);
+    add(base + 'e');                                                        // hop(e)ing
+    if (base.endsWith('i')) add(base.slice(0, -1) + 'y');                   // happ(y)ily
+    if (/([bcdfglmnprst])\1$/.test(base)) add(base.slice(0, -1));           // stopp(ed)
+  }
+  return out;
+};
+
+const isWord = (w, dict, custom) => {
+  if (/^[A-Z0-9]+$/.test(w)) return true;                 // acronym
+  const l = w.toLowerCase();
+  if (custom.has(l)) return true;
+  return stems(l).some(x => dict.has(x));
+};
+
+/* ── version history ──────────────────────────────────────────── */
+// A separate --git-dir, so a project that is already a git repo keeps its own
+// history untouched and we never create a nested repository inside one.
+const HIST = () => join(WORK, '.aether-history');
+const git = (args) => run('git', ['--git-dir', HIST(), '--work-tree', WORK, ...args]);
+
+async function ensureHistory() {
+  const dir = HIST();
+  if (await stat(join(dir, 'HEAD')).then(() => true).catch(() => false)) return;
+  await run('git', ['--git-dir', dir, '--work-tree', WORK, 'init', '-q', '-b', 'history']);
+  await writeFile(join(dir, 'info', 'exclude'),
+    '.build/\n.aether-history/\n*.pdf\n*.aux\n*.log\n*.synctex.gz\n*.fls\n*.fdb_latexmk\n*.bbl\n*.blg\n*.out\n');
+  await git(['config', 'user.name', 'Aether']);
+  await git(['config', 'user.email', 'aether@localhost']);
+  await git(['add', '-A']);
+  await git(['commit', '-q', '-m', 'Opened in Aether']);
+}
+
+// Returns the new commit, or null when nothing actually changed.
+async function snapshot(label) {
+  await ensureHistory();
+  const st = await git(['status', '--porcelain']);
+  if (!st.out.trim()) return null;
+  await git(['add', '-A']);
+  const r = await git(['commit', '-q', '-m', label || 'edit']);
+  if (r.code !== 0) return null;
+  return (await git(['rev-parse', 'HEAD'])).out.trim();
 }
 
 // Two tabs compiling into one .build corrupt each other's aux files.
@@ -125,24 +231,41 @@ const serialize = (fn) => {
 // Document text reaches the model as context, so it can carry whatever the document
 // author wrote. Strip every tool: this assistant only needs to produce LaTeX.
 const CLAUDE_BASE = ['--disallowed-tools', '*', '--strict-mcp-config'];
-const chat = { session: null };
+const chat = { session: null, docHash: null };
 
 const RULES = {
   edit: 'You are editing LaTeX. Reply with ONLY the replacement LaTeX for the selected text. No markdown fences, no commentary.',
   chat: 'You are a LaTeX writing assistant. Be brief. Use fenced ```latex blocks for any code.',
 };
 
-const buildPrompt = ({ mode, prompt, context = '', selection = '' }) => [
-  RULES[mode] || RULES.chat,
-  context && `--- DOCUMENT ---\n${context}`,
-  selection && `--- SELECTED ---\n${selection}`,
-  `--- REQUEST ---\n${prompt}`,
-].filter(Boolean).join('\n\n');
+const hash = (s) => createHash('sha1').update(s).digest('hex');
+
+// A resumed session still has the document from the previous turn in its context.
+// Resending it every time pays for the whole thing again on each follow-up, so send
+// it only when it has actually changed since this session last saw it.
+const buildPrompt = ({ mode, prompt, context = '', selection = '' }, session = null) => {
+  let doc = context && `--- DOCUMENT ---\n${context}`;
+  if (session && context) {
+    const h = hash(context);
+    // Only a resumed session already holds the document. The hash is recorded on the
+    // first turn too, or the document would be sent twice before this ever engages.
+    doc = (session.session && h === session.docHash)
+      ? '(document unchanged since the last message)'
+      : `--- DOCUMENT ---\n${context}`;
+    session.docHash = h;
+  }
+  return [
+    RULES[mode] || RULES.chat,
+    doc,
+    selection && `--- SELECTED ---\n${selection}`,
+    `--- REQUEST ---\n${prompt}`,
+  ].filter(Boolean).join('\n\n');
+};
 
 /* ── routes ───────────────────────────────────────────────────── */
 const routes = {
   'GET /api/state': async (req, res) => {
-    const files = (await readdir(WORK)).filter(n => !n.startsWith('.')).sort();
+    const files = await listFiles();
     const { recents = [] } = await readJson(RECENTS, {});
     json(res, 200, { project: WORK, name: basename(WORK), root: await resolveRoot(), files, recents });
   },
@@ -160,8 +283,7 @@ const routes = {
   },
 
   'GET /api/files': async (req, res) => {
-    const names = (await readdir(WORK)).filter(n => !n.startsWith('.'));
-    json(res, 200, { files: names.sort() });
+    json(res, 200, { files: await listFiles() });
   },
 
   'GET /api/file': async (req, res, url) => {
@@ -171,28 +293,96 @@ const routes = {
 
   'PUT /api/file': async (req, res) => {
     const { name, text } = await body(req);
-    await writeFile(safe(name), text ?? '');
+    const p = safe(name);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, text ?? '');
     json(res, 200, { ok: true });
   },
 
   'POST /api/file': async (req, res) => {
     const { name } = await body(req);
     const p = safe(name);
+    await mkdir(dirname(p), { recursive: true });
     await stat(p).catch(() => writeFile(p, ''));
-    json(res, 200, { ok: true });
+    json(res, 200, { ok: true, name: relName(p) });
   },
 
   'POST /api/upload': async (req, res, url) => {
-    const name = basename(url.searchParams.get('name') || '');
+    const name = url.searchParams.get('name') || '';
     if (!/\.(png|jpe?g|pdf|gif|svg)$/i.test(name)) throw new Error('unsupported image type');
-    await writeFile(safe(name), await rawBody(req));
-    json(res, 200, { name });
+    const p = safe(name);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, await rawBody(req));
+    json(res, 200, { name: relName(p) });
+  },
+
+  // Spell check: the client sends the distinct words it found, we return the ones
+  // no dictionary knows. Lets the client own all the LaTeX-aware tokenising.
+  'POST /api/spell': async (req, res) => {
+    const { words = [] } = await body(req);
+    const dict = await loadDict();
+    if (!dict) return json(res, 200, { unknown: [], available: false });
+    const custom = new Set((await readJson(join(WORK, PROJECT_CFG), {})).words || []);
+    const unknown = words.filter(w => !isWord(w, dict, custom));
+    json(res, 200, { unknown, available: true });
+  },
+
+  'POST /api/spell/add': async (req, res) => {
+    const { word } = await body(req);
+    const cfg = await readJson(join(WORK, PROJECT_CFG), {});
+    cfg.words = [...new Set([...(cfg.words || []), String(word).toLowerCase()])].sort();
+    await writeFile(join(WORK, PROJECT_CFG), JSON.stringify(cfg, null, 2));
+    json(res, 200, { words: cfg.words });
+  },
+
+  /* ── history ── */
+  'POST /api/snapshot': async (req, res) => {
+    const { label } = await body(req);
+    json(res, 200, { commit: await snapshot(label) });
+  },
+
+  'GET /api/history': async (req, res, url) => {
+    await ensureHistory();
+    const file = url.searchParams.get('file');
+    const args = ['log', '--format=%H%x1f%ct%x1f%s', '-n', '80'];
+    if (file) args.push('--', relName(safe(file)));
+    const r = await git(args);
+    const entries = r.out.trim().split('\n').filter(Boolean).map(l => {
+      const [hash, at, subject] = l.split('\x1f');
+      return { hash, at: Number(at) * 1000, subject };
+    });
+    json(res, 200, { entries });
+  },
+
+  // What this file looked like at that point, plus the diff that commit introduced.
+  'GET /api/history/file': async (req, res, url) => {
+    const rev = url.searchParams.get('rev');
+    const rel = relName(safe(url.searchParams.get('file')));
+    if (!/^[0-9a-f]{4,40}$/.test(String(rev))) throw new Error('bad revision');
+    const [show, diff] = await Promise.all([
+      git(['show', `${rev}:${rel}`]),
+      git(['show', '--format=', '--unified=3', rev, '--', rel]),
+    ]);
+    if (show.code !== 0) throw new Error(`${rel} did not exist at that point`);
+    json(res, 200, { text: show.out, diff: diff.out });
+  },
+
+  'POST /api/history/restore': async (req, res) => {
+    const { rev, file } = await body(req);
+    if (!/^[0-9a-f]{4,40}$/.test(String(rev))) throw new Error('bad revision');
+    const rel = relName(safe(file));
+    await snapshot(`before restoring ${rel}`);
+    const r = await git(['checkout', rev, '--', rel]);
+    if (r.code !== 0) throw new Error(r.err.trim() || 'restore failed');
+    await snapshot(`restored ${rel} to ${String(rev).slice(0, 7)}`);
+    json(res, 200, { text: await readFile(safe(file), 'utf8') });
   },
 
   // Always compiles the root document, whichever file the editor has open.
   'POST /api/compile': async (req, res) => {
     const { engine = 'pdflatex' } = await body(req);
     const target = await resolveRoot();
+    await snapshot('compile').catch(() => {});
     const r = await serialize(async () => {
       await mkdir(OUT, { recursive: true });
       const flag = engine === 'xelatex' ? '-xelatex' : '-pdf';
@@ -238,12 +428,14 @@ const routes = {
   // across turns, so follow-up questions actually follow up.
   'POST /api/ai/stream': async (req, res) => {
     const opts = await body(req);
-    if (opts.reset) chat.session = null;
+    if (opts.reset) { chat.session = null; chat.docHash = null; }
+    const prompt = buildPrompt(opts, chat);
+    console.log(`ai: ${prompt.length} chars${chat.session ? ' (resumed)' : ' (new session)'}`);
 
     const args = ['-p', ...CLAUDE_BASE, '--output-format', 'stream-json',
       '--include-partial-messages', '--verbose'];
     if (chat.session) args.push('--resume', chat.session);
-    args.push('--', buildPrompt(opts));
+    args.push('--', prompt);
 
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache',
       connection: 'keep-alive', 'x-accel-buffering': 'no' });
@@ -297,6 +489,28 @@ if (process.argv[2] === '--selftest') {
   assert.deepEqual(b.errors, [{ msg: 'Missing $ inserted.', line: 42, file: null }]);
   assert.deepEqual(parseLog('This is pdfTeX\nOutput written on main.pdf'), { errors: [], warnings: [] });
   assert.deepEqual(parseLog('./main.tex:9: ==> Fatal error occurred').errors, []);
+
+  // safe() is the only thing standing between a client string and the filesystem.
+  WORK = '/tmp/proj';
+  assert.equal(safe('main.tex'), '/tmp/proj/main.tex');
+  assert.equal(safe('chapters/intro.tex'), '/tmp/proj/chapters/intro.tex');
+  assert.equal(safe('a/../b.tex'), '/tmp/proj/b.tex');
+  for (const bad of ['../escape.tex', 'a/../../escape.tex', '/etc/passwd', '/main.tex', '..',
+                     '.aether-history/config', 'chapters/../.hidden/x', '', '   ',
+                     '/tmp/proj-evil/x.tex']) {
+    assert.throws(() => safe(bad), /escapes project|bad filename/, `should reject ${JSON.stringify(bad)}`);
+  }
+  assert.equal(relName('/tmp/proj/chapters/intro.tex'), 'chapters/intro.tex');
+
+  const dict = new Set(['click', 'collapse', 'theorem', 'happy', 'stop', 'study', 'state']);
+  const known = (w) => isWord(w, dict, new Set());
+  for (const w of ['click', 'clicking', 'clicked', 'clicks', 'collapses', 'collapse',
+                   'happily', 'stopped', 'studies', 'statement', 'PDF', 'LaTeX'.toUpperCase()]) {
+    assert.ok(known(w), `${w} should be accepted`);
+  }
+  for (const w of ['teh', 'flurbish', 'gribbet']) assert.ok(!known(w), `${w} should be flagged`);
+  assert.ok(isWord('flurbish', dict, new Set(['flurbish'])), 'custom dictionary should win');
+
   console.log('selftest ok');
   process.exit(0);
 }
