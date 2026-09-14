@@ -1,0 +1,17 @@
+[package]
+name = "aether-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "aether"
+path = "src/main.rs"
+
+[dependencies]
+tao = "0.30"
+wry = "0.45"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

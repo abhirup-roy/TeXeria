@@ -5,9 +5,15 @@ A local LaTeX editor. Overleaf's workflow, your machine, your Claude subscriptio
 ```bash
 node server.js          # → http://localhost:4711
 node server.js --selftest
+./desktop/bundle.sh     # → Aether.app (native window, macOS)
 ```
 
 Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`.
+The desktop bundle additionally needs a Rust toolchain to build, but not to run.
+
+`Aether.app` starts the server itself and closes it on quit. If a server is already
+running on 4711 it attaches to that one instead, and leaves it running when you quit —
+so an app window and a terminal session can coexist.
 
 ## What it does
 
@@ -21,18 +27,32 @@ Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`
   root, errors are reported against the file they really occurred in, and clicking
   one opens that file.
 
+**History**
+- Every project gets a version history, stored in its own `--git-dir`
+  (`.aether-history/`). A project that is already a git repo keeps its own history
+  untouched, and no nested repository is created.
+- Snapshots are taken on every compile and on both sides of every AI edit.
+- The **History** tab lists revisions for the open file; click one for a colour-coded
+  diff and a restore button. Restoring snapshots first, so it too can be undone.
+
 **Editing**
+- Spell-check as you type, ignoring commands, their braced arguments, math and
+  comments. Right-click a flagged word to add it to the project dictionary.
 - Autocomplete as you type: `\begin{` completes environments *and writes the matching
   `\end{}`*, `\ref{` offers your own `\label{}`s, `\cite{` offers keys from any `.bib`
   in the workspace, `\` offers ~100 common commands. `Ctrl+Space` forces it open.
 - Outline dropdown jumps to any `\section`; live word count ignores preamble, math and macros.
+- `⌘B` toggles the file tree. Subfolders work — `chapters/`, `figures/` and so on —
+  and creating `chapters/intro.tex` creates the folder.
 - Paste an image straight into the editor — it uploads and inserts a full `figure` block.
 - `⌘F` find, `⌘⌥F` replace, `⌘G` next, `⌘L` go to line.
 - Autosave at 1.2s idle.
 
 **Compiling**
 - `⌘S` to compile, or tick **auto** to recompile 2.5s after you stop typing.
-- The PDF pane keeps your scroll position across recompiles.
+- The PDF pane keeps your scroll position across recompiles, and only paints the pages
+  you can actually see, so a long document stays responsive.
+- PDF text is selectable and copyable.
 - Errors from the TeX log land in a click-to-jump bar and highlight the offending line.
   Each one gets a **Fix** button that sends it to Claude and routes the answer through
   the same preview as `⌘K`.
@@ -47,7 +67,9 @@ Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`
 - `⌘K` edits the selection: you get a side-by-side *current vs proposed* preview and
   apply only if you want. Applied as one edit, so `⌘Z` reverts it whole.
 - `✦` opens a chat panel with the document as context. Replies stream token by token,
-  and the conversation continues across turns — follow-up questions work. Code blocks
+  and the conversation continues across turns — follow-up questions work. The document
+  is only resent when it has actually changed, so a follow-up costs a fraction of the
+  first message. Code blocks
   get an *Insert at cursor* button. **clear** starts a fresh conversation, as does
   switching project.
 
@@ -61,6 +83,7 @@ Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`
 | `public/app.js` | Whole frontend. No framework, no build step. |
 | `public/style.css` | Theme tokens at the top; change `--accent` to restyle. |
 | `public/vendor/` | CodeMirror 5 and pdf.js, vendored so it all works offline. |
+| `desktop/` | ~70 lines of Rust (tao + wry) wrapping it in a native window. |
 
 ## LLM access
 
@@ -78,5 +101,8 @@ the `run('claude', ...)` call in `/api/ai` for a `codex` CLI call or an API-key 
 
 ## Not built
 
-A bibliography manager UI, collaboration, and a desktop wrapper. Spell-check and
-document version history are the next obvious gaps.
+A bibliography manager UI, collaboration, and Windows/Linux bundles (the Rust
+wrapper is cross-platform; only `bundle.sh` is macOS-specific).
+
+Spell-check uses `/usr/share/dict/words` with suffix stemming. It has no proper
+noun list and no suggestions — just flag and *add to dictionary*.
