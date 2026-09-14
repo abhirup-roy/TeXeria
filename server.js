@@ -181,7 +181,13 @@ async function openProject(path) {
   await watchProject();
   chat.session = (await loadChat()).session;   // the conversation comes back with the project
   const { recents = [] } = await readJson(RECENTS, {});
-  const next = [dir, ...recents.filter(p => p !== dir)].slice(0, 12);
+  // Drop entries whose folder has gone: a deleted project should not linger, and the
+  // test suite's throwaway projects would otherwise pile up in the real recents list.
+  const alive = [];
+  for (const p of recents) {
+    if (p !== dir && await stat(p).then(s => s.isDirectory()).catch(() => false)) alive.push(p);
+  }
+  const next = [dir, ...alive].slice(0, 12);
   await writeFile(RECENTS, JSON.stringify({ recents: next }, null, 2));
   return dir;
 }
