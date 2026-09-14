@@ -22,6 +22,18 @@ const CANDIDATES = [
 const exists = (p) => access(p).then(() => true).catch(() => false);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+// Some Chromium builds (Arc) append their real profile dir alongside --user-data-dir
+// and so enforce a single instance: one orphan from an earlier run blocks every later
+// launch. Only processes carrying our own temp-profile prefix are touched, never the
+// user's actual browser.
+async function killOurOrphans() {
+  const { execFile } = await import('node:child_process');
+  await new Promise((done) => {
+    execFile('pkill', ['-9', '-f', 'aether-cdp-'], () => done());  // Arc ignores SIGTERM
+  });
+  await sleep(600);
+}
+
 async function tryLaunch(bin, port) {
   const profile = await mkdtemp(join(tmpdir(), 'aether-cdp-'));
   const proc = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run',
@@ -91,6 +103,7 @@ async function freePort() {
 }
 
 export async function launch({ port } = {}) {
+  await killOurOrphans();
   for (const bin of CANDIDATES) {
     if (!(await exists(bin))) continue;
     const session = await tryLaunch(bin, port ?? await freePort());

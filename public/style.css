@@ -349,8 +349,8 @@ li.CodeMirror-hint-active{background:var(--live);color:var(--go-ink)}
 /* pane swap: only meaningful when the panes cannot sit side by side */
 .viewswap{display:none;gap:0}
 .viewswap .btn{border-radius:0}
-.viewswap .btn:first-child{border-radius:var(--r)0 0 var(--r)}
-.viewswap .btn:last-child{border-radius:0 var(--r)var(--r)0;margin-left:-1px}
+.viewswap .btn:first-child{border-radius:var(--r) 0 0 var(--r)}
+.viewswap .btn:last-child{border-radius:0 var(--r) var(--r) 0;margin-left:-1px}
 .viewswap .btn[aria-pressed=true]{color:var(--live);background:var(--live-dim);
   border-color:color-mix(in srgb,var(--live)42%,transparent);z-index:1}
 @media (max-width:900px){

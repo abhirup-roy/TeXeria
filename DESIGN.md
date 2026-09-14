@@ -129,6 +129,33 @@ components:
     rounded: "{rounded.overlay}"
     padding: "18px"
     width: "min(560px, 92vw)"
+  prompt-strip:
+    backgroundColor: "{colors.panel-1}"
+    textColor: "{colors.ink}"
+    typography: "{typography.chrome}"
+    rounded: "{rounded.overlay}"
+    padding: "7px 8px 7px 10px"
+  proposal-widget:
+    backgroundColor: "#4fd1e01f"
+    textColor: "{colors.ink}"
+    typography: "{typography.content}"
+    rounded: "{rounded.panel}"
+    padding: "3px 10px 8px"
+  proposal-widget-tag:
+    textColor: "{colors.live}"
+    typography: "{typography.chrome-label}"
+    padding: "5px 10px 0"
+  segmented-control-end:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-2}"
+    typography: "{typography.chrome}"
+    rounded: "{rounded.panel}"
+    padding: "0 9px"
+    height: "28px"
+  context-readout:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-3}"
+    typography: "{typography.chrome}"
 ---
 
 # Design System: Aether
@@ -166,6 +193,8 @@ continuous document — is itself continuous.
 - Tabular numerals everywhere a number can change
 - No elevation on bordered surfaces; the paper page is the single exception
 - State changes resolve in place over 140ms; only the position marker travels
+- Model proposals render as bordered, state-labelled widgets beside the buffer;
+  the buffer holds only text the author accepted
 
 ## Colors
 
@@ -260,6 +289,12 @@ Three registers, and only three:
   buffer, code blocks in the assistant, diff panes. Set at reading measure with a
   generous 1.75 leading for long sessions.
 
+The readout register is for a value sitting in its own cell that you read across a
+desk — an annunciator value, a page counter, a zoom. Numerals inside a chrome
+sentence (the edit bar's word and spelling counts, the assistant's context readout)
+stay at chrome size and take tabular numerals only; they are chrome that happens to
+contain a number, not the instrument's data layer.
+
 ### Named Rules
 
 **The One Chrome Size Rule.** Every chrome element is 13px. Rank is expressed by
@@ -330,6 +365,14 @@ carries a shadow so it reads as a physical sheet.
 - **Modal scrim** (`background: #070A0Cd9; backdrop-filter: blur(3px)`): the only
   blur in the system, and only behind a dialog.
 
+Two tokens carry this material. `--edge-doc` (`#0f172a14`) is the page's hairline
+under the light rendition, where page and ground sit too close in value for the
+shadow alone to find the edge. `--shadow-doc` (`#0006`) is the near-black
+separation ink — the same value as the paper contact shadow, and in the shipped
+build its only use is the 1px dark outline that lifts a dialog card off the scrim.
+Both replaced undocumented literals. The dark-rendition page shadow still writes
+its own literals rather than drawing on the token it was named for.
+
 ### Named Rules
 
 **The No-Lift Rule.** If a surface has a border, it has no shadow. Elevation is
@@ -342,6 +385,18 @@ Panels are machined, not rounded: a single 3px radius (`{rounded.panel}`) on
 every control, tile, field, tree row and code block. Overlays that float free of
 the grid — dialog cards, context menus, the autocomplete list — step up to 4px.
 Focus rings sit at 2px. There is no large radius anywhere, and no pill.
+
+The scale is a set of values, not a requirement that all four corners agree. Where
+two controls are joined into one object, the pair takes the radius on its outer
+corners only and squares the seam between them: the Source/PDF pane swap rounds
+`3px 0 0 3px` and `0 3px 3px 0`, with the second segment pulled back 1px so the
+two share a single hairline. The value is still the 3px machined radius; only its
+distribution changes.
+
+**The Outer Corners Rule.** A segmented control rounds its outside and squares its
+inside, so the group reads as one machined object rather than two buttons that
+happen to touch. Per-corner radii are legitimate only for this purpose, and only
+using values already on the scale.
 
 Borders are always exactly 1px and always a graticule token; 1.5px is used only
 for *indicator* edges that mark state (the active file tab's top edge, the active
@@ -440,10 +495,66 @@ transcript, not a bubble. A streaming reply carries a 7×13px cyan block cursor 
 blinks in two steps. Code inside a reply drops to Panel Ground in a bordered 14px
 mono block.
 
+### ⌘K Prompt Strip (signature)
+The instruction bar for editing with Claude. It is not a dialog over the document:
+it is absolutely positioned inside the editor pane and anchored above the selection,
+inset 12px from both pane edges, so the text being edited stays where the author is
+looking. Panel Raised ground, a full-strength 1px cyan border — the one container in
+the system bordered in signal at full strength, and it earns it because the strip is
+live and waiting for input — with the 4px overlay radius. One row holds the cyan
+sprite mark, a borderless transparent 13px input, a cyan tabular state readout
+(`asking…`, `refining…`), an `Esc` ghost button and the filled cyan primary, which
+reads `Ask` and becomes `Accept` once a proposal is on screen. Under the row, a 13px
+dim-ink hint line carries the selection size, the attempt counter (`attempt 2 of 2 ·
+⌥↑ ⌥↓ to compare · ↵ accepts`) and any error, prefixed `⚠`. The strip enters with
+`kbar-in`: 140ms, opacity from zero with a 3px downward settle.
+
+This replaced a centre-screen modal and its two-column comparison. The modal is
+gone; the diff pane survives and now belongs solely to the revision viewer.
+
+**The Text Stays Put Rule.** An affordance that edits document text is anchored to
+that text — inside the pane, against the selection — never centred in a scrim. If
+the author has to look away from the words to change the words, the container is
+wrong.
+
+### Proposal Widget (signature)
+Claude's proposed replacement, streaming in live. It is a CodeMirror **line widget**
+— a DOM node sitting between two lines — and deliberately not buffer text. The body
+is 14px mono content at 1.75 on a 12%-cyan field with a 46%-cyan hairline and the 3px
+machined radius, placed directly under the selection it would replace and inset clear
+of the gutter. It carries one uppercase 13px/600 label at 0.14em in cyan reading
+PROPOSED — a state label in the annunciator register, naming what the block *is*.
+While the proposal is on screen the original stays in place and dims to 42% opacity
+under a strikethrough tinted at 55% warning red, so old and new are legible at once:
+struck above, lit below. Accepting replaces the range in one undo step; Esc leaves no
+trace of either.
+
+**The Nothing Lands Unaccepted Rule.** Generated text renders in a widget, never in
+the buffer. A character the author has not accepted must never be undoable, savable
+or compilable. Visually this means a proposal always carries its own field, hairline
+and state label, so it can never be mistaken for text the author wrote.
+
+### Segmented Control
+The Source/PDF pane swap that appears below 900px. Two ghost buttons joined into one
+object by the Outer Corners Rule. The pressed segment takes the dimmed-signal
+treatment — cyan label on 12% cyan with a 42% cyan border — and raises its z-index so
+its border wins at the shared seam.
+
+### Context Readout
+A right-aligned dim-ink line in the assistant header reporting what the last message
+actually sent: file count, characters sent (`4.2k sent`), and how many files the
+per-file dedupe skipped (`2 unchanged`). 13px chrome at 500 weight with tabular
+numerals, and with the header band's uppercase and 0.12em tracking explicitly reset
+to none — it is a statement of fact, not a second label competing with the header's
+own. A `help` cursor and a title attribute name the files.
+
 ### Motion
 A single easing curve (`cubic-bezier(.2,.8,.25,1)`) and a single duration (140ms)
 govern every state change, applied to colour, border-colour and background only.
 The position marker is the one exception at 220ms, because it moves through space.
+A transient overlay may announce its arrival once: the ⌘K strip's `kbar-in` fades in
+over the same 140ms with a 3px downward settle. That is the full extent of entrance
+animation in the system, and it is available to overlays only.
 `prefers-reduced-motion: reduce` collapses every animation and transition to 0.01ms
 and parks the marker, transitioning only its opacity.
 
@@ -465,6 +576,12 @@ and parks the marker, transitioning only its opacity.
 - **Do** drop optional chrome at narrow widths so the compile action always survives.
 - **Do** draw new icons into the sprite at 16 viewbox, 1.5px stroke, round caps,
   no fill.
+- **Do** anchor an affordance that edits document text to that text — inside the
+  pane, above the selection — rather than centring it in a scrim.
+- **Do** render generated text as a bordered, state-labelled widget outside the
+  buffer; the buffer holds only what the author has accepted.
+- **Do** round only the outer corners of a segmented control (`3px 0 0 3px` and
+  `0 3px 3px 0`) so its segments read as one machined object.
 
 ### Don't:
 - **Don't** put a signal colour on anything that is not live or actionable. No
@@ -476,7 +593,15 @@ and parks the marker, transitioning only its opacity.
 - **Don't** let a second white surface onto the screen; raised chrome climbs the
   graphite ladder instead.
 - **Don't** animate anything into place on load, slide a panel, or send a spinner
-  across the screen. The position-axis marker is the only element that travels.
+  across the screen. The position-axis marker is the only element that travels. A
+  transient overlay may fade and settle ≤3px over 140ms on appearing; persistent
+  chrome may not.
 - **Don't** let a tile, control, or row resize or reflow when its state changes.
-- **Don't** ship more than one filled primary control in a region.
-- **Don't** use a radius above 4px or a pill shape anywhere.
+- **Don't** ship more than one filled primary control in a region — where a
+  transient overlay is its own region, so the strip's Compile and the prompt
+  strip's Accept legitimately coexist on screen.
+- **Don't** stream generated text into the editor buffer, and don't show a proposal
+  without the field, hairline and state label that separate it from the author's
+  own writing.
+- **Don't** use a radius above 4px or a pill shape anywhere. Per-corner radii are
+  for joining segments into one control, not for shaping a single element.
