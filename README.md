@@ -96,6 +96,7 @@ so an app window and a terminal session can coexist.
 | `public/style.css` | Theme tokens at the top; change `--accent` to restyle. |
 | `public/vendor/` | CodeMirror 5 and pdf.js, vendored so it all works offline. |
 | `desktop/` | ~70 lines of Rust (tao + wry) wrapping it in a native window. |
+| `DESIGN.md` | The visual system — tokens, type registers, and the rules the UI is built on. |
 | `tests/` | `node:test`. The browser harness drives real headless Chromium over CDP using Node's built-in WebSocket — no dependencies. |
 
 ## LLM access

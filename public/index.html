@@ -3,139 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aether — LaTeX</title>
+<title>Aether</title>
 <link rel="stylesheet" href="/vendor/codemirror.css">
 <link rel="stylesheet" href="/vendor/show-hint.css">
 <link rel="stylesheet" href="/vendor/dialog.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <div class="brand"><span class="dot"></span>Aether</div>
-  <button class="btn" id="toggleFiles" title="Files &amp; history (⌘B)">☰</button>
-  <button class="btn ghost project" id="project" title="Switch project">—</button>
-  <div class="files" id="files"></div>
-  <select id="outline" class="select outline" title="Jump to section"><option>§</option></select>
-  <div class="spacer"></div>
-  <span class="status" id="status">ready</span>
-  <label class="toggle" title="Recompile 2.5s after you stop typing">
-    <input type="checkbox" id="auto"><span>auto</span>
-  </label>
-  <select id="engine" class="select" title="TeX engine">
-    <option value="pdflatex">pdfLaTeX</option>
-    <option value="xelatex">XeLaTeX</option>
-  </select>
-  <button class="btn" id="setRoot" title="Compile this file instead">⌂</button>
-  <button class="btn" id="theme" title="Toggle theme">◐</button>
-  <button class="btn primary" id="compile">Compile <kbd>⌘S</kbd></button>
-  <button class="btn" id="toggleAi" title="Assistant">✦</button>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1M12.1 8h2.1"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M6.4 3v10"/></symbol>
+  <symbol id="i-root" viewBox="0 0 16 16"><path d="M2.6 7.2 8 2.8l5.4 4.4"/><path d="M4 8.4v4.8h8V8.4"/><path d="M6.7 13.2V9.9h2.6v3.3"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 16 16"><path d="M8 1.9 9.5 6l4.1 1.5L9.5 9 8 13.1 6.5 9 2.4 7.5 6.5 6z"/><path d="M12.6 11.4l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.4v9.2M3.4 8h9.2"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.4 8h9.2"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 16 16"><path d="M6.2 4.4 2.6 8l3.6 3.6M9.8 4.4 13.4 8l-3.6 3.6"/><path d="M2.6 8h10.8"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v9.4M4.4 9l3.6 3.6L11.6 9"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3.6M4.4 7.2 8 3.6l3.6 3.6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 16 16"><path d="M8 2.6v7.8M4.9 7.3 8 10.4l3.1-3.1"/><path d="M2.8 11.6v1.8h10.4v-1.8"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 16 16"><path d="M4.6 6.3 8 9.7l3.4-3.4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2.2 12.4V4.2a.6.6 0 0 1 .6-.6h3.1l1.5 1.7h5.8a.6.6 0 0 1 .6.6v6.5a.6.6 0 0 1-.6.6H2.8a.6.6 0 0 1-.6-.6z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4z"/><path d="M9 2.4v3h3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><rect x="3.4" y="2" width="9.2" height="12" rx="1"/><path d="M5.8 5.4h4.4M5.8 8h4.4M5.8 10.6h2.6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
+</defs></svg>
+
+<header class="strip">
+  <div class="ident">
+    <button class="btn icon bare" id="toggleFiles" aria-label="Toggle files and history" title="Files &amp; history (⌘B)">
+      <svg class="ico"><use href="#i-panel"/></svg></button>
+    <svg class="ico mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <b>Aether</b>
+    <span class="sep" aria-hidden="true">/</span>
+    <button class="proj" id="project" title="Switch project">—</button>
+    <span class="sep" aria-hidden="true">/</span>
+    <span class="rootTag" id="rootTag"></span>
+  </div>
+
+  <div class="grow"></div>
+
+  <dl class="annun" aria-label="Document status">
+    <div class="tile" id="tBuild"><dt>Build</dt><dd id="vBuild">—</dd></div>
+    <div class="tile" id="tPage"><dt>Pg</dt><dd id="vPage">—</dd></div>
+    <div class="tile" id="tErr"><dt>Err</dt><dd id="vErr">—</dd></div>
+    <div class="tile" id="tWords"><dt>Wrd</dt><dd id="vWords">0</dd></div>
+  </dl>
+
+  <div class="ctrls">
+    <label class="btn" id="autoWrap" title="Recompile 2.5s after you stop typing">
+      <input type="checkbox" id="auto" style="accent-color:var(--live);margin:0 4px 0 0">Auto</label>
+    <span class="selwrap">
+      <select id="engine" class="sel" aria-label="TeX engine">
+        <option value="pdflatex">pdfLaTeX</option>
+        <option value="xelatex">XeLaTeX</option>
+      </select>
+      <svg class="ico"><use href="#i-caret"/></svg>
+    </span>
+    <button class="btn icon" id="setRoot" aria-label="Make this the root document" title="Compile this file instead">
+      <svg class="ico"><use href="#i-root"/></svg></button>
+    <button class="btn icon" id="theme" aria-label="Toggle light and dark" title="Toggle theme">
+      <svg class="ico"><use href="#i-theme"/></svg></button>
+    <button class="btn icon" id="toggleAi" aria-label="Toggle assistant" title="Assistant">
+      <svg class="ico"><use href="#i-ai"/></svg></button>
+    <span class="viewswap" role="group" aria-label="Visible pane">
+      <button class="btn" id="viewSource" aria-pressed="true">Source</button>
+      <button class="btn" id="viewPdf" aria-pressed="false">PDF</button>
+    </span>
+    <button class="btn go" id="compile">Compile <kbd>⌘S</kbd></button>
+  </div>
 </header>
 
 <main class="grid with-files" id="grid">
-  <aside class="pane side" id="side">
+  <aside class="pane side" id="side" aria-label="Files and history">
     <div class="side-tabs">
       <button class="side-tab on" data-tab="files">Files</button>
+      <button class="side-tab" data-tab="outline">Outline</button>
       <button class="side-tab" data-tab="history">History</button>
-      <button class="btn ghost" id="newFolderFile" title="New file or folder">+</button>
+      <button class="btn icon bare" id="newFolderFile" aria-label="New file" title="New file or folder">
+        <svg class="ico"><use href="#i-plus"/></svg></button>
     </div>
-    <div class="side-body" id="tree"></div>
+    <div class="side-body" id="tree" role="tree" aria-label="Project files"></div>
+    <div class="side-body" id="outline" hidden></div>
     <div class="side-body" id="history" hidden></div>
   </aside>
 
   <section class="pane editor">
-    <textarea id="code"></textarea>
-    <div class="logbar" id="logbar" hidden></div>
+    <div class="tabs" id="files" role="tablist" aria-label="Open files"></div>
+    <textarea id="code" aria-label="LaTeX source"></textarea>
+    <div class="logbar" id="logbar" hidden aria-label="Compile problems"></div>
     <div class="editbar">
-      <span id="words">0 words</span>
-      <span class="rootTag" id="rootTag" title="Root document — this is what gets compiled"></span>
-      <span class="spacer"></span>
-      <span class="muted" id="spellState"></span>
-      <span class="muted">⌘F find · ⌘K ask · ⌘⇧↵ find in PDF</span>
+      <span id="status" role="status" aria-live="polite">Ready</span>
+      <span class="grow"></span>
+      <span id="spellState"></span>
+      <b id="words">0 words</b>
+      <span class="keys"><kbd>⌘F</kbd> find · <kbd>⌘K</kbd> ask · <kbd>⌘⇧↵</kbd> locate</span>
     </div>
   </section>
 
-  <div class="handle" id="handle"></div>
+  <div class="axis" id="handle" role="separator" aria-label="Resize panes" tabindex="0">
+    <div class="mark-y" id="axisMark"></div>
+  </div>
 
   <section class="pane preview">
     <div class="pdfbar">
-      <button class="btn ghost" id="zoomOut">−</button>
-      <span id="zoomLabel">100%</span>
-      <button class="btn ghost" id="zoomIn">+</button>
-      <button class="btn ghost" id="zoomFit" title="Fit width">⤢</button>
+      <button class="btn icon bare" id="zoomOut" aria-label="Zoom out"><svg class="ico"><use href="#i-minus"/></svg></button>
+      <span class="zoom" id="zoomLabel">100%</span>
+      <button class="btn icon bare" id="zoomIn" aria-label="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button>
+      <button class="btn icon bare" id="zoomFit" aria-label="Fit width"><svg class="ico"><use href="#i-fit"/></svg></button>
       <span class="pdffind">
-        <input id="pdfFind" placeholder="Find in PDF" spellcheck="false" autocomplete="off">
-        <span class="muted" id="pdfFindCount"></span>
-        <button class="btn ghost" id="pdfPrev" title="Previous (⇧↵)">↑</button>
-        <button class="btn ghost" id="pdfNext" title="Next (↵)">↓</button>
+        <input id="pdfFind" placeholder="Find in PDF" spellcheck="false" autocomplete="off" aria-label="Find in PDF">
+        <span id="pdfFindCount" aria-live="polite"></span>
+        <button class="btn icon bare" id="pdfPrev" aria-label="Previous match"><svg class="ico"><use href="#i-up"/></svg></button>
+        <button class="btn icon bare" id="pdfNext" aria-label="Next match"><svg class="ico"><use href="#i-down"/></svg></button>
       </span>
-      <span class="spacer"></span>
-      <span class="muted" id="pageLabel">—</span>
-      <a class="btn ghost" id="download" download title="Download PDF">↓</a>
+      <span class="grow"></span>
+      <span id="pageLabel">—</span>
+      <a class="btn icon bare" id="download" download aria-label="Download PDF"><svg class="ico"><use href="#i-save"/></svg></a>
     </div>
-    <div class="pdfview" id="pdfview"><div class="empty" id="empty">Compile to see your document</div></div>
+    <div class="pdfview" id="pdfview">
+      <div class="empty" id="empty"><svg class="ico"><use href="#i-doc"/></svg>Compile to see your document</div>
+    </div>
   </section>
 
-  <aside class="pane ai" id="ai" hidden>
-    <div class="ai-head">Assistant <button class="btn ghost" id="clearChat">clear</button></div>
-    <div class="chat" id="chat"></div>
+  <aside class="pane ai" id="ai" hidden aria-label="Assistant">
+    <div class="ai-head">Assistant
+      <button class="btn bare" id="clearChat">Clear</button></div>
+    <div class="chat" id="chat" role="log" aria-live="polite"></div>
     <form class="ask" id="ask">
-      <textarea id="prompt" rows="2" placeholder="Ask about the document…  (↵ send, ⇧↵ newline)"></textarea>
-      <button class="btn primary" type="submit">Send</button>
+      <textarea id="prompt" rows="2" placeholder="Ask about the document…  (↵ send, ⇧↵ newline)" aria-label="Ask Claude"></textarea>
+      <button class="btn go" type="submit">Send</button>
     </form>
   </aside>
 </main>
 
-<div class="modal" id="inline" hidden>
-  <form class="card" id="inlineForm">
-    <label>Edit selection with Claude</label>
+<div class="modal" id="inline" hidden role="dialog" aria-modal="true" aria-labelledby="inlineTitle">
+  <form class="card wide" id="inlineForm">
+    <h2 id="inlineTitle">Edit selection with Claude</h2>
     <input id="inlinePrompt" placeholder="e.g. tighten this paragraph, convert to an align* block" autocomplete="off">
     <div class="diff" id="diff" hidden>
-      <div><h4>current</h4><pre id="diffOld"></pre></div>
-      <div><h4>proposed</h4><pre id="diffNew"></pre></div>
+      <div class="now"><h3>On disk</h3><pre id="diffOld"></pre></div>
+      <div class="next"><h3>Proposed</h3><pre id="diffNew"></pre></div>
     </div>
     <div class="row">
       <span class="hint" id="inlineHint"></span>
-      <span>
+      <span class="btns">
         <button class="btn" type="button" id="diffCancel" hidden>Discard</button>
-        <button class="btn primary" type="submit" id="inlineGo">Ask</button>
+        <button class="btn go" type="submit" id="inlineGo">Ask</button>
       </span>
     </div>
   </form>
 </div>
 
-<div class="modal" id="revision" hidden>
+<div class="modal" id="revision" hidden role="dialog" aria-modal="true" aria-labelledby="revLabel">
   <div class="card wide">
-    <label id="revLabel">Revision</label>
+    <h2 id="revLabel">Revision</h2>
     <pre class="diff-view" id="revDiff"></pre>
     <div class="row"><span class="hint" id="revHint"></span>
-      <span><button class="btn" id="revCancel">Close</button>
-      <button class="btn primary" id="revRestore">Restore this version</button></span></div>
+      <span class="btns"><button class="btn" id="revCancel">Close</button>
+      <button class="btn go" id="revRestore">Restore this version</button></span></div>
   </div>
 </div>
 
-<div class="menu" id="spellMenu" hidden></div>
-
-<div class="modal" id="conflict" hidden>
+<div class="modal" id="conflict" hidden role="dialog" aria-modal="true" aria-labelledby="conflictTitle">
   <div class="card">
-    <label>This file changed on disk</label>
-    <p class="hint"><b id="conflictFile"></b> was modified by something else — another
-      window, or an editor outside Aether. Your unsaved changes are still in the editor.</p>
+    <h2 id="conflictTitle">This file changed on disk</h2>
+    <p><b id="conflictFile"></b> was modified by something else — another window, or an
+      editor outside Aether. Your unsaved changes are still in the editor.</p>
     <div class="row"><span class="hint">A snapshot is taken before overwriting.</span>
-      <span><button class="btn" id="conflictTheirs">Reload from disk</button>
-      <button class="btn primary" id="conflictMine">Keep my version</button></span></div>
+      <span class="btns"><button class="btn" id="conflictTheirs">Reload from disk</button>
+      <button class="btn go" id="conflictMine">Keep my version</button></span></div>
   </div>
 </div>
 
-<div class="modal" id="projects" hidden>
+<div class="modal" id="projects" hidden role="dialog" aria-modal="true" aria-labelledby="projTitle">
   <div class="card">
-    <label>Open project folder</label>
+    <h2 id="projTitle">Open project folder</h2>
     <input id="projectPath" placeholder="~/Documents/thesis" autocomplete="off" spellcheck="false">
     <div class="recents" id="recents"></div>
     <div class="row"><span class="hint">Any folder with .tex files in it</span>
-      <span><button class="btn" id="projectCancel">Cancel</button>
-      <button class="btn primary" id="projectOpen">Open</button></span></div>
+      <span class="btns"><button class="btn" id="projectCancel">Cancel</button>
+      <button class="btn go" id="projectOpen">Open</button></span></div>
   </div>
 </div>
+
+<div class="menu" id="spellMenu" hidden role="menu"></div>
 
 <script src="/vendor/codemirror.js"></script>
 <script src="/vendor/stex.js"></script>

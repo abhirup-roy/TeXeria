@@ -45,9 +45,12 @@ before(async () => {
 
   page = await launch();
   if (!page) return;                       // every test skips; see the guard below
+  // Pinned, because below 900px the layout deliberately shows one pane at a time
+  // and a pane that is not displayed measures zero.
+  await page.setViewport(1440, 900);
   await page.goto(URL);
   await page.until(() => typeof state !== 'undefined' && !!state.project, { label: 'app boot' });
-  await page.until(() => /compiled|error|warning/.test(document.getElementById('status').textContent),
+  await page.until(() => /compiled|error|warning/i.test(document.getElementById('status').textContent),
     { label: 'first compile' });
 });
 
@@ -91,7 +94,7 @@ ui('the root document is compiled, not whichever file is open', async () => {
   });
   await page.until(() => state.file === 'chapters/intro.tex', { label: 'open subfile' });
   await page.eval(() => document.getElementById('compile').click());
-  await page.until(() => !/compiling/.test(document.getElementById('status').textContent),
+  await page.until(() => !/compiling/i.test(document.getElementById('status').textContent),
     { label: 'compile finish' });
   assert.equal(await page.eval(() => state.root), 'main.tex');
   assert.equal(await page.eval(() => state.pdf), 'main.pdf');
@@ -173,7 +176,7 @@ ui('find in PDF locates text without painting every page', async () => {
     { label: 'long doc' });
   // numPages is set part-way through renderPdf; wait for the compile to settle so a
   // late re-render cannot land in the middle of the search.
-  await page.until(() => !/compiling/.test(document.getElementById('status').textContent),
+  await page.until(() => !/compiling/i.test(document.getElementById('status').textContent),
     { label: 'compile settled' });
 
   // "S27" only appears near the end, so the index cannot be coming from painted pages.

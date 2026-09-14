@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-09-14T00:00:00.000Z",
+  "title": "Design System: Aether",
+  "extensions": {
+    "colorMeta": {
+      "panel-0": { "role": "neutral", "displayName": "Panel Ground", "canonical": "#0F1216", "lightRendition": "#EDF0F3", "tonalRamp": ["#05070A", "#0A0D11", "#0F1216", "#161A20", "#1C222A", "#242C36", "#3B4756", "#EDF0F3"] },
+      "panel-1": { "role": "neutral", "displayName": "Panel Raised", "canonical": "#161A20", "lightRendition": "#F6F8FA", "tonalRamp": ["#07090B", "#0F1216", "#161A20", "#1C222A", "#242C36", "#39434F", "#6C7885", "#F6F8FA"] },
+      "panel-2": { "role": "neutral", "displayName": "Panel Inset", "canonical": "#1C222A", "lightRendition": "#FFFFFF", "tonalRamp": ["#090B0E", "#12161B", "#1C222A", "#242C36", "#2F3945", "#495767", "#8795A4", "#FFFFFF"] },
+      "panel-3": { "role": "neutral", "displayName": "Panel Pressed", "canonical": "#242C36", "lightRendition": "#E7ECF1", "tonalRamp": ["#0B0E11", "#161B21", "#242C36", "#2E3844", "#3B4756", "#57687B", "#93A2B1", "#E7ECF1"] },
+      "rule": { "role": "neutral", "displayName": "Graticule", "canonical": "#29313B", "lightRendition": "#D3DBE3", "tonalRamp": ["#0D1014", "#1A1F26", "#29313B", "#3B4756", "#4E5C6D", "#758494", "#A6B2BF", "#D3DBE3"] },
+      "rule-hi": { "role": "neutral", "displayName": "Graticule Bright", "canonical": "#3B4756", "lightRendition": "#B4C0CC", "tonalRamp": ["#12161A", "#242C36", "#3B4756", "#4E5C6D", "#627285", "#8895A5", "#B4C0CC", "#DDE4EA"] },
+      "ink": { "role": "neutral", "displayName": "Readout Ink", "canonical": "#DCE4EC", "lightRendition": "#171C22", "tonalRamp": ["#171C22", "#2C343D", "#455059", "#63717F", "#8A97A4", "#B0BCC7", "#DCE4EC", "#F2F6F9"] },
+      "ink-2": { "role": "neutral", "displayName": "Secondary Ink", "canonical": "#9BABBA", "lightRendition": "#4A5866", "tonalRamp": ["#161C22", "#252E37", "#374350", "#4A5866", "#6B7A89", "#8595A4", "#9BABBA", "#C7D2DC"] },
+      "ink-3": { "role": "neutral", "displayName": "Dim Ink", "canonical": "#7C8CA0", "lightRendition": "#63717F", "tonalRamp": ["#12171D", "#1F262E", "#2F3A45", "#44515F", "#5A6877", "#7C8CA0", "#A2AFBF", "#CDD6E0"] },
+      "live": { "role": "primary", "displayName": "Instrument Cyan", "canonical": "#4FD1E0", "lightRendition": "#0C7385", "tonalRamp": ["#04262C", "#07373F", "#0A4E5A", "#0C7385", "#1499AE", "#2FBACE", "#4FD1E0", "#A6EAF2"] },
+      "caution": { "role": "secondary", "displayName": "Caution Amber", "canonical": "#FFB020", "lightRendition": "#8A5800", "tonalRamp": ["#2B1C00", "#422B00", "#5C3C00", "#8A5800", "#B87600", "#E09000", "#FFB020", "#FFD98A"] },
+      "warn": { "role": "secondary", "displayName": "Warning Red", "canonical": "#FF6257", "lightRendition": "#B3281D", "tonalRamp": ["#330704", "#4D0F0A", "#701A13", "#B3281D", "#D63E31", "#F05045", "#FF6257", "#FFB0AA"] },
+      "ok": { "role": "tertiary", "displayName": "Confirmed Green", "canonical": "#4ADE80", "lightRendition": "#1A7540", "tonalRamp": ["#052213", "#08351D", "#0E4F2C", "#1A7540", "#219A55", "#31BD6B", "#4ADE80", "#A8EFC2"] },
+      "go-ink": { "role": "neutral", "displayName": "Panel Text on Signal", "canonical": "#07131A", "lightRendition": "#FFFFFF", "tonalRamp": ["#020709", "#07131A", "#0D222E", "#153545", "#204A5E", "#33687F", "#5E93A9", "#B9D3DE"] },
+      "doc": { "role": "neutral", "displayName": "Paper", "canonical": "#FFFFFF", "tonalRamp": ["#24282C", "#3A3F44", "#565C62", "#787F86", "#9BA2A9", "#C0C6CC", "#E4E8EB", "#FFFFFF"] }
+    },
+    "typographyMeta": {
+      "chrome": { "displayName": "Chrome", "purpose": "Every chrome element without exception: buttons, tabs, tree rows, status text, hints, dialog copy, assistant prose. 13px, always." },
+      "chrome-label": { "displayName": "Chrome Label", "purpose": "Annunciator labels, sidebar tabs, dialog headings, the assistant header. Same 13px; rank comes from 600 weight, uppercase and 0.14em tracking." },
+      "chrome-ident": { "displayName": "Chrome Ident", "purpose": "The product mark and project path at the far left of the status strip. The highest-ranked chrome text, still 13px." },
+      "readout": { "displayName": "Readout", "purpose": "The instrument's data layer: annunciator values, page counters, zoom, match counts, word counts. The one size step in the interface, because a number read across a desk is not chrome." },
+      "content": { "displayName": "Content", "purpose": "The author's own text: editor buffer, code blocks in the assistant, diff panes. 14px mono at 1.75 for long sessions." }
+    },
+    "shadows": [
+      { "name": "paper", "value": "0 2px 4px #0006, 0 14px 30px #0008", "purpose": "The PDF page on the dark panel. The only shadowed object in the system, because it is paper with no border." },
+      { "name": "paper-light", "value": "0 1px 2px #0f172a1f, 0 8px 24px #0f172a24", "purpose": "The same sheet under the light rendition, paired with a 1px #0f172a14 outline because page and ground are close in value." },
+      { "name": "modal-scrim", "value": "background: #070A0Cd9; backdrop-filter: blur(3px)", "purpose": "The only blur in the system, and only behind a dialog." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(.2,.8,.25,1)", "purpose": "The single easing curve for every state change." },
+      { "name": "t", "value": "140ms", "purpose": "The single duration for colour, border-colour and background transitions." },
+      { "name": "travel", "value": "220ms", "purpose": "Position-axis marker only: the one element permitted to move through space." },
+      { "name": "reduced-motion", "value": "0.01ms", "purpose": "prefers-reduced-motion collapses every animation and transition and parks the marker." }
+    ],
+    "breakpoints": [
+      { "name": "single-column", "value": "900px" },
+      { "name": "compact-strip", "value": "420px" },
+      { "name": "editor-pane-hints", "value": "620px (container)" },
+      { "name": "editor-pane-spell", "value": "440px (container)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action",
+      "kind": "button",
+      "refersTo": "button-go",
+      "description": "The only filled control in the interface. One per region; the last control standing at narrow widths.",
+      "html": "<button class=\"ds-btn-go\">Compile <kbd>⌘S</kbd></button>",
+      "css": ".ds-btn-go{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;background:var(--live,#4FD1E0);border:1px solid var(--live,#4FD1E0);border-radius:var(--r,3px);color:var(--go-ink,#07131A);font:700 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:background 140ms cubic-bezier(.2,.8,.25,1)}.ds-btn-go kbd{font:500 13px/1 var(--mono,'JetBrains Mono',ui-monospace,monospace);opacity:.62}.ds-btn-go:hover{background:color-mix(in srgb,var(--live,#4FD1E0) 88%,var(--ink,#DCE4EC))}.ds-btn-go:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "The default chrome control: transparent ground, hairline border, dim label. Hover steps one rung up the graphite ladder.",
+      "html": "<button class=\"ds-btn\">Auto</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;background:transparent;border:1px solid var(--rule,#29313B);border-radius:var(--r,3px);color:var(--ink-2,#9BABBA);font:500 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);cursor:pointer;white-space:nowrap;transition:color 140ms cubic-bezier(.2,.8,.25,1),border-color 140ms cubic-bezier(.2,.8,.25,1),background 140ms cubic-bezier(.2,.8,.25,1)}.ds-btn:hover{color:var(--ink,#DCE4EC);border-color:var(--rule-hi,#3B4756);background:var(--p2,#1C222A)}.ds-btn:active{background:var(--p3,#242C36)}.ds-btn:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}.ds-btn[disabled]{opacity:.4;cursor:not-allowed}"
+    },
+    {
+      "name": "Toggled Control",
+      "kind": "button",
+      "refersTo": "button-ghost-on",
+      "description": "A ghost button in its on state: the dimmed-signal treatment, never a full fill.",
+      "html": "<button class=\"ds-btn-on\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\"><path d=\"M8 1.9 9.5 6l4.1 1.5L9.5 9 8 13.1 6.5 9 2.4 7.5 6.5 6z\"/><path d=\"M12.6 11.4l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z\"/></svg>Assistant</button>",
+      "css": ".ds-btn-on{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;background:#4fd1e01f;border:1px solid color-mix(in srgb,var(--live,#4FD1E0) 42%,transparent);border-radius:var(--r,3px);color:var(--live,#4FD1E0);font:500 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);cursor:pointer;transition:border-color 140ms cubic-bezier(.2,.8,.25,1)}.ds-ico{width:15px;height:15px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.ds-btn-on:hover{border-color:var(--live,#4FD1E0)}.ds-btn-on:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}"
+    },
+    {
+      "name": "Annunciator Row",
+      "kind": "custom",
+      "refersTo": "annunciator-tile",
+      "description": "Four fixed 86x38px cells that change state in place and never move. Unlit graphite until a cell has something to say.",
+      "html": "<dl class=\"ds-annun\" aria-label=\"Document status\"><div class=\"ds-tile ds-lit\"><dt>Build</dt><dd>1.4s</dd></div><div class=\"ds-tile\"><dt>Pg</dt><dd>1/1</dd></div><div class=\"ds-tile ds-ok\"><dt>Err</dt><dd>0</dd></div><div class=\"ds-tile\"><dt>Wrd</dt><dd>4,182</dd></div></dl>",
+      "css": ".ds-annun{display:flex;align-items:center;gap:1px;margin:0;padding:0 2px;height:38px}.ds-tile{display:flex;flex-direction:column;justify-content:center;gap:1px;width:86px;height:38px;padding:3px 10px;background:var(--p2,#1C222A);border:1px solid transparent;border-radius:var(--r,3px);transition:background 140ms cubic-bezier(.2,.8,.25,1),border-color 140ms cubic-bezier(.2,.8,.25,1)}.ds-tile dt{font:600 13px/1 var(--ui,Archivo,system-ui,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3,#7C8CA0);transition:color 140ms cubic-bezier(.2,.8,.25,1)}.ds-tile dd{margin:0;font:500 16px/1 var(--mono,'JetBrains Mono',ui-monospace,monospace);font-variant-numeric:tabular-nums;color:var(--ink-2,#9BABBA);transition:color 140ms cubic-bezier(.2,.8,.25,1)}.ds-tile.ds-lit{background:#4fd1e01f;border-color:color-mix(in srgb,var(--live,#4FD1E0) 32%,transparent)}.ds-tile.ds-lit dt,.ds-tile.ds-lit dd{color:var(--live,#4FD1E0)}.ds-tile.ds-ok dd{color:var(--ok,#4ADE80)}.ds-tile.ds-caution{background:#ffb0201f;border-color:color-mix(in srgb,var(--caution,#FFB020) 30%,transparent)}.ds-tile.ds-caution dt,.ds-tile.ds-caution dd{color:var(--caution,#FFB020)}.ds-tile.ds-warn{background:#ff62571f;border-color:color-mix(in srgb,var(--warn,#FF6257) 36%,transparent)}.ds-tile.ds-warn dt,.ds-tile.ds-warn dd{color:var(--warn,#FF6257)}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Panel Inset ground, hairline border, 3px radius. Focus turns the border cyan over 140ms; no glow, no shift.",
+      "html": "<input class=\"ds-input\" placeholder=\"~/Documents/thesis\" spellcheck=\"false\">",
+      "css": ".ds-input{background:var(--p2,#1C222A);border:1px solid var(--rule,#29313B);border-radius:var(--r,3px);padding:10px 12px;color:var(--ink,#DCE4EC);font:500 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);outline:none;transition:border-color 140ms cubic-bezier(.2,.8,.25,1)}.ds-input::placeholder{color:var(--ink-3,#7C8CA0)}.ds-input:hover{border-color:var(--rule-hi,#3B4756)}.ds-input:focus{border-color:var(--live,#4FD1E0)}"
+    },
+    {
+      "name": "Select",
+      "kind": "input",
+      "refersTo": "select-field",
+      "description": "Native appearance suppressed; the chevron comes from the authored sprite and sits absolutely at the right edge.",
+      "html": "<span class=\"ds-selwrap\"><select class=\"ds-sel\" aria-label=\"TeX engine\"><option>pdfLaTeX</option><option>XeLaTeX</option></select><svg class=\"ds-sel-ico\" viewBox=\"0 0 16 16\"><path d=\"M4.6 6.3 8 9.7l3.4-3.4\"/></svg></span>",
+      "css": ".ds-selwrap{position:relative;display:inline-flex;align-items:center}.ds-sel{height:28px;padding:0 25px 0 8px;background:var(--p2,#1C222A);border:1px solid var(--rule,#29313B);border-radius:var(--r,3px);color:var(--ink-2,#9BABBA);font:500 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);cursor:pointer;appearance:none;transition:color 140ms cubic-bezier(.2,.8,.25,1),border-color 140ms cubic-bezier(.2,.8,.25,1)}.ds-sel:hover{color:var(--ink,#DCE4EC);border-color:var(--rule-hi,#3B4756)}.ds-sel:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}.ds-sel-ico{position:absolute;right:7px;width:13px;height:13px;stroke:var(--ink-3,#7C8CA0);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.ds-selwrap:hover .ds-sel-ico{stroke:var(--ink,#DCE4EC)}"
+    },
+    {
+      "name": "Sidebar Tabs",
+      "kind": "nav",
+      "refersTo": "nav-tab",
+      "description": "Uppercase 13px at 600 weight; the active tab raises to cyan and lights its 1.5px bottom edge.",
+      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab ds-on\">Files</button><button class=\"ds-tab\">Outline</button><button class=\"ds-tab\">History</button></div>",
+      "css": ".ds-tabs{display:flex;align-items:center;gap:1px;height:34px;padding:0 4px;border-bottom:1px solid var(--rule,#29313B);background:var(--p1,#161A20)}.ds-tab{background:none;border:0;border-bottom:1.5px solid transparent;color:var(--ink-3,#7C8CA0);font:600 13px/1 var(--ui,Archivo,system-ui,sans-serif);letter-spacing:.04em;text-transform:uppercase;padding:0 6px;height:100%;cursor:pointer;white-space:nowrap;transition:color 140ms cubic-bezier(.2,.8,.25,1)}.ds-tab:hover{color:var(--ink-2,#9BABBA)}.ds-tab.ds-on{color:var(--live,#4FD1E0);border-bottom-color:var(--live,#4FD1E0)}.ds-tab:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}"
+    },
+    {
+      "name": "File Tree Row",
+      "kind": "chip",
+      "refersTo": "tree-node",
+      "description": "13px chrome with a 13px sprite icon; the open file fills 12% cyan and takes a cyan label and icon.",
+      "html": "<button class=\"ds-node ds-on\"><svg class=\"ds-node-ico\" viewBox=\"0 0 16 16\"><path d=\"M4 2.4h5l3 3v8.2H4z\"/><path d=\"M9 2.4v3h3\"/></svg>main.tex</button>",
+      "css": ".ds-node{display:flex;align-items:center;gap:7px;width:100%;background:none;border:0;color:var(--ink-2,#9BABBA);font:500 13px/1.45 var(--ui,Archivo,system-ui,sans-serif);padding:5px 8px;border-radius:var(--r,3px);cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background 140ms cubic-bezier(.2,.8,.25,1),color 140ms cubic-bezier(.2,.8,.25,1)}.ds-node-ico{width:13px;height:13px;flex:0 0 auto;stroke:var(--ink-3,#7C8CA0);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.ds-node:hover{background:var(--p2,#1C222A);color:var(--ink,#DCE4EC)}.ds-node.ds-on{background:#4fd1e01f;color:var(--live,#4FD1E0)}.ds-node.ds-on .ds-node-ico{stroke:var(--live,#4FD1E0)}.ds-node:focus-visible{outline:1.5px solid var(--live,#4FD1E0);outline-offset:1.5px}"
+    },
+    {
+      "name": "Dialog Card",
+      "kind": "card",
+      "refersTo": "dialog-card",
+      "description": "Panel Raised, 4px radius, bright hairline plus a dark outline against the scrim. No shadow; the outline does the separating.",
+      "html": "<div class=\"ds-card\"><h2>This file changed on disk</h2><p><b>main.tex</b> was modified by something else — another window, or an editor outside Aether. Your unsaved changes are still in the editor.</p><div class=\"ds-row\"><span class=\"ds-hint\">A snapshot is taken before overwriting.</span><span class=\"ds-btns\"><button class=\"ds-btn\">Reload from disk</button><button class=\"ds-btn-go\">Keep my version</button></span></div></div>",
+      "css": ".ds-card{width:min(560px,92vw);background:var(--p1,#161A20);border:1px solid var(--rule-hi,#3B4756);border-radius:4px;outline:1px solid #0006;padding:18px;display:flex;flex-direction:column;gap:12px;font-family:var(--ui,Archivo,system-ui,sans-serif)}.ds-card h2{margin:0;font:700 13px/1.45 inherit;letter-spacing:.12em;text-transform:uppercase;color:var(--ink,#DCE4EC)}.ds-card p{margin:0;font:500 13px/1.6 inherit;color:var(--ink-2,#9BABBA)}.ds-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.ds-btns{display:flex;gap:7px}.ds-hint{font:500 13px/1.45 inherit;color:var(--ink-3,#7C8CA0)}"
+    },
+    {
+      "name": "Position Axis",
+      "kind": "custom",
+      "refersTo": "annunciator-tile",
+      "description": "The 11px gutter between editor and PDF: a 2px graticule rule carrying a 3px cyan marker — the only element in the system that travels.",
+      "html": "<div class=\"ds-axis ds-tracking\" role=\"separator\" aria-label=\"Resize panes\"><div class=\"ds-mark\"></div></div>",
+      "css": ".ds-axis{width:11px;height:220px;background:var(--p1,#161A20);cursor:col-resize;position:relative;display:flex;justify-content:center}.ds-axis::before{content:\"\";width:2px;background:var(--rule,#29313B);height:100%}.ds-axis:hover::before{background:var(--rule-hi,#3B4756)}.ds-mark{position:absolute;left:1px;right:1px;height:3px;background:var(--live,#4FD1E0);top:38%;opacity:.4;transition:top 220ms cubic-bezier(.2,.8,.25,1),opacity 140ms cubic-bezier(.2,.8,.25,1);pointer-events:none}.ds-axis.ds-tracking .ds-mark{opacity:1}@media (prefers-reduced-motion:reduce){.ds-mark{transition:opacity .01ms}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Flight Deck",
+    "overview": "Aether is a glass-cockpit instrument for writing LaTeX. The whole application is one anti-glare graphite panel, and the compiled PDF is the only bright object in the room — the same relationship a night-flying cockpit has to the world outside the canopy. Nothing on screen is decoration. Every mark is either a surface that holds something, a hairline that divides two regions, or a live readout you could act on.\n\nDensity is high and deliberately so: a 44px status strip, 33–34px chrome rows, a 26px edit bar. The author sits with this for hours, so the chrome compresses to leave the document its space, and it earns legibility from weight, case and tracking rather than from size. Rank in the chrome is never signalled by making something bigger. The one place scale changes is where the register changes — from chrome to instrument readout, or from chrome to the author's own source text.\n\nThe world's grammar is instrument grammar. State changes happen in place: a tile lights, a colour resolves, a count settles. Nothing slides in, nothing bounces, no spinner travels across the screen. The single element permitted to travel is the position-axis marker, because the thing it reports — where you are in a continuous document — is itself continuous.",
+    "keyCharacteristics": [
+      "Anti-glare graphite ground; the document page is the only white surface",
+      "Avionics signal set: cyan live, amber caution, red warning, green confirmed",
+      "Signal colour only where something is live or actionable, never as decoration",
+      "One chrome type size (13px); rank from weight, case and letterspacing",
+      "Hairline graticule rules divide every region; 1px borders, 3px radius",
+      "Tabular numerals everywhere a number can change",
+      "No elevation on bordered surfaces; the paper page is the single exception",
+      "State changes resolve in place over 140ms; only the position marker travels"
+    ],
+    "rules": [
+      { "name": "The Signal Discipline Rule", "body": "Cyan, amber, red and green appear only on an element that is live or actionable. Never a decorative accent, never a border for its own sake, never a brand flourish. Audit test: point at any coloured pixel and name what it reports or what pressing it does. If you cannot, it is decoration and must come out.", "section": "colors" },
+      { "name": "The One Bright Surface Rule", "body": "The compiled page is the only pure white object in the interface. No card, no panel, no modal may go white; raised chrome climbs the graphite ladder (panel-1 → panel-2 → panel-3) instead.", "section": "colors" },
+      { "name": "The Dimmed-Signal Rule", "body": "When a signal colour needs to fill an area rather than mark a stroke, it is used at ~12% alpha (--live-dim, --caution-dim, --warn-dim) with a matching border mixed at 26–42%. Full-strength signal is reserved for strokes, text and one filled primary control.", "section": "colors" },
+      { "name": "The Light Rendition Rule", "body": "The light theme is the same instrument under daylight, not a second palette: the graphite ladder inverts and the signals darken to hold contrast against a light ground (cyan deepens to a teal, green to a forest, amber to a brass). Signal roles never swap, and no signal is re-hued between themes.", "section": "colors" },
+      { "name": "The One Chrome Size Rule", "body": "Every chrome element is 13px. Rank is expressed by weight (500 → 600 → 700), by case, and by letterspacing (0 → 0.11em → 0.14em) — never by a size ramp. A new chrome element that wants to be bigger is asking for the wrong thing; give it weight and caps instead.", "section": "typography" },
+      { "name": "The Three Registers Rule", "body": "Size changes only when the register changes: 13px chrome, 16px mono readout, 14px mono content. There is no fourth size, and no gradient between them. A number the machine reports is a readout; a character the author typed is content; everything else is chrome.", "section": "typography" },
+      { "name": "The Tabular Numeral Rule", "body": "Every numeral that can change while the author watches is tabular (font-variant-numeric: tabular-nums, applied globally via \"tnum\" 1 and per-element on every readout). Digits must not shift the layout when a build timer ticks or a word count rolls over.", "section": "typography" },
+      { "name": "The Compile Survives Rule", "body": "When width runs out, everything optional yields before the primary action. The compile button is the last control standing.", "section": "layout" },
+      { "name": "The No-Lift Rule", "body": "If a surface has a border, it has no shadow. Elevation is expressed by tonal step and hairline brightness. The only shadowed object in the interface is the PDF page, because it is paper.", "section": "elevation" },
+      { "name": "The Instrument State Rule", "body": "An annunciator resolves in place. No tile moves, no tile resizes, nothing reflows around it, and no spinner travels. The panel changes state the way an instrument does.", "section": "components" }
+    ],
+    "dos": [
+      "Do keep every chrome element at 13px and express rank with weight (500/600/700), uppercase, and letterspacing (0.04em–0.14em).",
+      "Do reserve 16px mono for numbers the machine reports and 14px mono for text the author wrote.",
+      "Do make numerals tabular anywhere the value can change while the author watches.",
+      "Do fill an area with a signal colour at ~12% alpha and border it at 26–42%; save full-strength signal for strokes, text, and the single filled primary control.",
+      "Do divide regions with 1px graticule hairlines, and let the grid background draw the seams between panes.",
+      "Do resolve state in place — light a tile, settle a count, shift a border colour.",
+      "Do use the 3px machined radius for controls and 4px only for free-floating overlays.",
+      "Do drop optional chrome at narrow widths so the compile action always survives.",
+      "Do draw new icons into the sprite at 16 viewbox, 1.5px stroke, round caps, no fill."
+    ],
+    "donts": [
+      "Don't put a signal colour on anything that is not live or actionable. No coloured borders for emphasis, no accent rules, no brand-cyan headings.",
+      "Don't add a shadow to a bordered surface. The PDF page is the only shadowed object, and only because it is paper with no border.",
+      "Don't introduce a fourth type size or scale a chrome element up to signal importance.",
+      "Don't let a second white surface onto the screen; raised chrome climbs the graphite ladder instead.",
+      "Don't animate anything into place on load, slide a panel, or send a spinner across the screen. The position-axis marker is the only element that travels.",
+      "Don't let a tile, control, or row resize or reflow when its state changes.",
+      "Don't ship more than one filled primary control in a region.",
+      "Don't use a radius above 4px or a pill shape anywhere."
+    ]
+  }
+}

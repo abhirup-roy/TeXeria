@@ -3,3 +3,5 @@ workspace/.aether-history/
 Aether.app/
 desktop/target/
 node_modules/
+.impeccable/review/
+.impeccable/hook.cache.json

@@ -132,6 +132,20 @@ export async function launch({ port } = {}) {
         }
         throw new Error(`timed out waiting for ${label}`);
       },
+      // Pin the viewport so layout assertions never depend on the browser window.
+      async setViewport(width, height, deviceScaleFactor = 1) {
+        await send('Emulation.setDeviceMetricsOverride',
+          { width, height, deviceScaleFactor, mobile: false });
+      },
+      async screenshot(path, { fullPage = false } = {}) {
+        const r = await send('Page.captureScreenshot',
+          { format: 'png', captureBeyondViewport: fullPage });
+        const { writeFile, mkdir } = await import('node:fs/promises');
+        const { dirname } = await import('node:path');
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, Buffer.from(r.data, 'base64'));
+        return path;
+      },
       async close() {
         try { ws.close(); } catch {}
         await cleanup();

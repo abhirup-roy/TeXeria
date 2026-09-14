@@ -12,9 +12,39 @@ const api = async (method, path, body) => {
   return j;
 };
 
+const icon = (name, cls = 'ico') => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', cls);
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+};
+
 const state = { file: 'main.tex', root: 'main.tex', project: '', pdf: null, dirty: false,
   marks: [], bib: [], files: [], open: [], bad: new Set(), version: null, conflict: null };
-const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
+const setStatus = (text, kind = '') => {
+  $('status').textContent = text;
+  $('status').style.color = kind === 'err' ? 'var(--warn)'
+    : kind === 'ok' ? 'var(--ok)' : kind === 'busy' ? 'var(--live)' : '';
+};
+
+// The annunciator row: fixed cells that change state in place and never move.
+const tile = (id, value, cls = '') => {
+  $('t' + id).className = `tile ${cls}`;
+  $('v' + id).textContent = value;
+};
+
+let buildTimer, buildStart;
+function buildRunning(on) {
+  clearInterval(buildTimer);
+  if (!on) return;
+  buildStart = performance.now();
+  tile('Build', '0.0', 'lit');
+  buildTimer = setInterval(() => {
+    tile('Build', ((performance.now() - buildStart) / 1000).toFixed(1), 'lit');
+  }, 100);
+}
 
 const cm = CodeMirror.fromTextArea($('code'), {
   mode: 'stex', lineNumbers: true, lineWrapping: true, autoCloseBrackets: true,
@@ -189,9 +219,15 @@ const updatePageLabel = () => {
   if (!view.doc) return;
   const box = $('pdfview'), mid = box.scrollTop + box.clientHeight / 2;
   const i = view.pages.findIndex(p => p.offsetTop + p.offsetHeight > mid);
-  $('pageLabel').textContent = `${(i < 0 ? view.pages.length : i + 1)} / ${view.doc.numPages}`;
+  const n = i < 0 ? view.pages.length : i + 1;
+  $('pageLabel').textContent = `${n} / ${view.doc.numPages}`;
+  tile('Page', `${n}/${view.doc.numPages}`);
 };
-$('pdfview').addEventListener('scroll', updatePageLabel, { passive: true });
+$('pdfview').addEventListener('scroll', () => {
+  updatePageLabel();
+  const b = $('pdfview');
+  markAxis(b.scrollTop / Math.max(1, b.scrollHeight - b.clientHeight));
+}, { passive: true });
 
 const rezoom = (fn) => {
   view.fitWidth = false; view.scale = Math.min(4, Math.max(0.25, fn(view.scale)));
@@ -200,6 +236,19 @@ const rezoom = (fn) => {
 $('zoomIn').onclick = () => rezoom(s => s * 1.2);
 $('zoomOut').onclick = () => rezoom(s => s / 1.2);
 $('zoomFit').onclick = () => { view.fitWidth = true; if (state.pdf) renderPdf(`/out/${state.pdf}?t=${Date.now()}`); };
+
+/* ══ the position axis ══════════════════════════════════════════ */
+// Both panes show the same document, so each pane's own scroll fraction reads the
+// same position. Whichever the author last moved drives the marker.
+let axisHide;
+function markAxis(fraction) {
+  const axis = $('handle'), h = axis.clientHeight;
+  if (!h) return;
+  $('axisMark').style.top = `${Math.round(Math.min(1, Math.max(0, fraction)) * (h - 2))}px`;
+  axis.classList.add('tracking');
+  clearTimeout(axisHide);
+  axisHide = setTimeout(() => axis.classList.remove('tracking'), 2400);
+}
 
 /* ══ find in the PDF ════════════════════════════════════════════ */
 // The index comes from getTextContent, which needs no rendering — so a match on
@@ -389,14 +438,13 @@ function renderTree(files) {
     b.className = 'node' + (isDir ? ' dir' : '') + (collapsed.has(path) ? ' closed' : '')
       + (path === state.file ? ' on' : '');
     b.style.paddingLeft = `${7 + depth * 12}px`;
-    if (isDir) {
-      const caret = document.createElement('span'); caret.className = 'caret'; caret.textContent = '▾';
-      b.append(caret);
-    }
+    b.append(icon(isDir ? 'caret' : 'file', isDir ? 'ico caret' : 'ico'));
+    if (isDir) b.append(icon('folder'));
     b.append(document.createTextNode(path.split('/').pop()));
     if (path === state.root) {
-      const dot = document.createElement('span'); dot.className = 'rootdot'; dot.textContent = '⌂';
-      dot.title = 'root document'; b.append(dot);
+      const dot = icon('root', 'ico rootdot');
+      dot.setAttribute('aria-label', 'root document');
+      b.append(dot);
     }
     b.title = path;
     b.onclick = () => {
@@ -433,17 +481,17 @@ async function save(force = false) {
 function showConflict(e) {
   state.conflict = e;
   $('conflictFile').textContent = state.file;
-  $('conflict').hidden = false;
+  openModal('conflict');
 }
 
 $('conflictTheirs').onclick = async () => {
-  $('conflict').hidden = true;
+  closeModal('conflict');
   const { text, version } = await api('GET', `/api/file?name=${encodeURIComponent(state.file)}`);
   cm.setValue(text); state.version = version; state.dirty = false;
   setStatus('reloaded from disk', 'ok');
 };
 $('conflictMine').onclick = async () => {
-  $('conflict').hidden = true;
+  closeModal('conflict');
   await api('POST', '/api/snapshot', { label: `before overwriting ${state.file}` }).catch(() => {});
   await save(true);
   setStatus('overwrote disk version', 'ok');
@@ -477,15 +525,30 @@ watchFiles();
 function refreshMeta() {
   const text = cm.getValue();
 
-  const sel = $('outline');
-  sel.textContent = '';
-  sel.append(new Option('§  jump to…', ''));
-  const lines = text.split('\n');
-  lines.forEach((l, i) => {
+  const box = $('outline');
+  box.textContent = '';
+  const depth = ['chapter', 'section', 'subsection', 'subsubsection'];
+  text.split('\n').forEach((l, i) => {
     const m = l.match(/^\s*\\(chapter|section|subsection|subsubsection)\*?\{(.+?)\}/);
-    if (m) sel.append(new Option('  '.repeat(['chapter', 'section', 'subsection', 'subsubsection']
-      .indexOf(m[1])) + m[2], String(i)));
+    if (!m) return;
+    const b = document.createElement('button');
+    b.className = 'node';
+    b.style.paddingLeft = `${8 + depth.indexOf(m[1]) * 13}px`;
+    b.textContent = m[2];
+    b.title = m[2];
+    b.onclick = () => {
+      cm.setCursor({ line: i, ch: 0 });
+      cm.scrollIntoView({ line: i, ch: 0 }, 200);
+      cm.focus();
+    };
+    box.append(b);
   });
+  if (!box.children.length) {
+    const note = document.createElement('div');
+    note.className = 'empty-note';
+    note.textContent = 'No sections in this file.';
+    box.append(note);
+  }
 
   // Rough prose count: drop preamble, commands, math and comments.
   const bodyText = (text.split(/\\begin\{document\}/)[1] || text)
@@ -494,27 +557,19 @@ function refreshMeta() {
     .replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^}]*\})?/g, ' ');
   const n = (bodyText.match(/\b[\w'’-]+\b/g) || []).length;
   $('words').textContent = `${n.toLocaleString()} words`;
+  tile('Words', n.toLocaleString());
 }
-
-$('outline').onchange = (e) => {
-  if (e.target.value === '') return;
-  const line = Number(e.target.value);
-  cm.setCursor({ line, ch: 0 });
-  cm.scrollIntoView({ line, ch: 0 }, 200);
-  cm.focus();
-  e.target.selectedIndex = 0;
-};
 
 /* ══ compile ════════════════════════════════════════════════════ */
 let compiling = false;
 async function compile() {
   if (compiling) return;
-  compiling = true; setStatus('compiling…', 'busy');
+  compiling = true; setStatus('Compiling…', 'busy'); buildRunning(true);
   try {
     await save();
     const r = await api('POST', '/api/compile', { engine: $('engine').value });
     state.root = r.root;
-    $('rootTag').textContent = r.root;
+    showRoot(r.root);
     showLog(r);
     if (r.pdf) {
       state.pdf = r.pdf;
@@ -522,12 +577,17 @@ async function compile() {
       $('download').setAttribute('download', r.pdf);
       await renderPdf(`/out/${r.pdf}?t=${Date.now()}`);
     }
-    const n = r.errors.length;
-    setStatus(n ? `${n} error${n > 1 ? 's' : ''}` : r.warnings.length ? `${r.warnings.length} warnings` : 'compiled',
+    const n = r.errors.length, w = r.warnings.length;
+    setStatus(n ? `${n} error${n > 1 ? 's' : ''}` : w ? `${w} warning${w > 1 ? 's' : ''}` : 'Compiled',
       n ? 'err' : 'ok');
+    tile('Err', n || (w ? `${w}w` : '0'), n ? 'warn' : w ? 'caution' : 'ok');
     if (!$('history').hidden) loadHistory();
-  } catch (e) { setStatus(e.message, 'err'); }
-  finally { compiling = false; }
+  } catch (e) { setStatus(e.message, 'err'); tile('Err', '—', 'warn'); }
+  finally {
+    compiling = false;
+    buildRunning(false);
+    tile('Build', `${((performance.now() - buildStart) / 1000).toFixed(1)}s`);
+  }
 }
 
 function showLog({ errors, warnings }) {
@@ -602,7 +662,31 @@ const render = (text) => {
   return frag;
 };
 
+// The assistant panel says what it is for rather than sitting blank.
+function chatEmptyState() {
+  const box = $('chat');
+  if (box.children.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-empty';
+  const head = document.createElement('p');
+  head.textContent = 'Claude reads the root document and everything it pulls in, plus the last compile log.';
+  const list = document.createElement('dl');
+  for (const [k, v] of [['Ask here', 'questions about the document, or for LaTeX you can insert'],
+                        ['⌘K', 'rewrite the selection, with a diff to approve first'],
+                        ['Fix', 'on any compile error, routed through the same diff']]) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    list.append(dt, dd);
+  }
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = 'It has no tools and cannot change files on its own.';
+  wrap.append(head, list, note);
+  box.append(wrap);
+}
+
 function bubble(cls, content) {
+  $('chat').querySelector('.chat-empty')?.remove();
   const d = document.createElement('div');
   d.className = `msg ${cls}`;
   if (typeof content === 'string') d.textContent = content; else d.append(content);
@@ -665,7 +749,7 @@ $('ask').onsubmit = async (e) => {
 $('prompt').onkeydown = (e) => {
   if ((e.key === 'Enter' || e.key === 'Return') && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); }
 };
-$('clearChat').onclick = () => { $('chat').textContent = ''; resetChat = true; };
+$('clearChat').onclick = () => { $('chat').textContent = ''; resetChat = true; chatEmptyState(); };
 
 /* ══ ⌘K inline edit, with a preview before it touches the buffer ══ */
 let pending = null;   // {from, to, text} once Claude has answered
@@ -676,10 +760,10 @@ function openInline() {
   $('diff').hidden = true; $('diffCancel').hidden = true;
   $('inlineGo').textContent = 'Ask';
   $('inlineHint').textContent = sel ? `${sel.length} chars selected` : 'nothing selected — will insert at cursor';
-  $('inline').hidden = false;
+  openModal('inline');
   $('inlinePrompt').value = ''; $('inlinePrompt').disabled = false; $('inlinePrompt').focus();
 }
-const closeInline = () => { $('inline').hidden = true; pending = null; cm.focus(); };
+const closeInline = () => { $('inline').hidden = true; pending = null; returnFocusTo = null; cm.focus(); };
 $('inline').onclick = (e) => { if (e.target === $('inline')) closeInline(); };
 $('diffCancel').onclick = closeInline;
 
@@ -736,6 +820,12 @@ cm.getWrapperElement().addEventListener('paste', async (e) => {
 
 /* ══ wiring ═════════════════════════════════════════════════════ */
 let saveTimer, autoTimer;
+cm.on('scroll', () => {
+  const i = cm.getScrollInfo();
+  markAxis(scrollFraction(i.top, i.height, i.clientHeight));
+});
+const scrollFraction = (top, total, visible) => (total > visible ? top / (total - visible) : 0);
+
 cm.on('change', () => {
   state.dirty = true;
   document.querySelector('.tab.on')?.classList.add('dirty');
@@ -789,18 +879,35 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key === 'k') { e.preventDefault(); openInline(); }
   if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
   if (e.key === 'Escape' && !$('inline').hidden) closeInline();
-  if (e.key === 'Escape' && !$('projects').hidden) $('projects').hidden = true;
-  if (e.key === 'Escape' && !$('revision').hidden) $('revision').hidden = true;
+  if (e.key === 'Escape' && !$('projects').hidden) closeModal('projects');
+  if (e.key === 'Escape' && !$('revision').hidden) closeModal('revision');
+  if (e.key === 'Escape' && !$('conflict').hidden) closeModal('conflict');
 });
 
 $('compile').onclick = compile;
+
+// Below 900px the panes cannot sit side by side, so one is shown at a time.
+function showPane(which) {
+  const pdf = which === 'pdf';
+  $('grid').classList.toggle('show-pdf', pdf);
+  $('viewPdf').setAttribute('aria-pressed', String(pdf));
+  $('viewSource').setAttribute('aria-pressed', String(!pdf));
+  if (pdf && state.pdf && view.fitWidth) {
+    setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 60);
+  }
+}
+$('viewSource').onclick = () => showPane('source');
+$('viewPdf').onclick = () => showPane('pdf');
 $('auto').onchange = (e) => {
   try { localStorage.setItem('auto', e.target.checked ? '1' : ''); } catch {}
+  $('autoWrap').classList.toggle('on', e.target.checked);
   if (e.target.checked) compile();
 };
 $('toggleAi').onclick = () => {
   const showing = $('ai').hidden;
+  if (showing) chatEmptyState();
   $('ai').hidden = !showing;
+  $('toggleAi').classList.toggle('on', showing);
   $('grid').classList.toggle('with-ai', showing);
   $('grid').style.gridTemplateColumns = '';   // drop any manual split so the layout re-flows
   if (showing) $('prompt').focus();
@@ -818,6 +925,7 @@ $('newFolderFile').onclick = async () => {
 $('toggleFiles').onclick = () => {
   const on = $('side').hidden;
   $('side').hidden = !on;
+  $('toggleFiles').classList.toggle('on', on);
   $('grid').classList.toggle('with-files', on);
   $('grid').style.gridTemplateColumns = '';
   if (state.pdf && view.fitWidth) setTimeout(() => renderPdf(`/out/${state.pdf}?t=${Date.now()}`), 220);
@@ -977,8 +1085,8 @@ async function showRevision(entry) {
   revision = { ...entry, file: state.file };
   $('revLabel').textContent = `${state.file} — ${entry.subject}`;
   $('revHint').textContent = new Date(entry.at).toLocaleString();
-  $('revDiff').textContent = 'loading…';
-  $('revision').hidden = false;
+  $('revDiff').textContent = 'Loading…';
+  openModal('revision');
   try {
     const { diff } = await api('GET',
       `/api/history/file?rev=${entry.hash}&file=${encodeURIComponent(state.file)}`);
@@ -995,8 +1103,8 @@ async function showRevision(entry) {
   } catch (e) { $('revDiff').textContent = e.message; }
 }
 
-$('revCancel').onclick = () => { $('revision').hidden = true; };
-$('revision').onclick = (e) => { if (e.target === $('revision')) $('revision').hidden = true; };
+$('revCancel').onclick = () => closeModal('revision');
+$('revision').onclick = (e) => { if (e.target === $('revision')) closeModal('revision'); };
 $('revRestore').onclick = async () => {
   if (!revision) return;
   $('revision').hidden = true;
@@ -1013,10 +1121,50 @@ for (const tab of document.querySelectorAll('.side-tab')) {
   tab.onclick = () => {
     document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('on', t === tab));
     $('tree').hidden = tab.dataset.tab !== 'files';
+    $('outline').hidden = tab.dataset.tab !== 'outline';
     $('history').hidden = tab.dataset.tab !== 'history';
     if (tab.dataset.tab === 'history') loadHistory();
+    if (tab.dataset.tab === 'outline') refreshMeta();
   };
 }
+
+const showRoot = (name) => {
+  const tag = $('rootTag');
+  tag.textContent = '';
+  const label = document.createElement('span');
+  label.className = 'label'; label.textContent = name;
+  tag.append(icon('root'), label);
+  tag.title = `Root document — this is what compiles`;
+};
+
+/* ══ dialogs ════════════════════════════════════════════════════ */
+// Every dialog traps Tab while open and hands focus back to whatever opened it.
+const FOCUSABLE = 'button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])';
+let returnFocusTo = null;
+
+function openModal(id) {
+  returnFocusTo = document.activeElement;
+  $(id).hidden = false;
+  const first = $(id).querySelector(FOCUSABLE);
+  if (first) first.focus();
+}
+
+function closeModal(id) {
+  $(id).hidden = true;
+  if (returnFocusTo && document.contains(returnFocusTo)) returnFocusTo.focus();
+  returnFocusTo = null;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const open = [...document.querySelectorAll('.modal:not([hidden])')].pop();
+  if (!open) return;
+  const items = [...open.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}, true);
 
 /* ══ projects ═══════════════════════════════════════════════════ */
 async function loadState() {
@@ -1024,7 +1172,7 @@ async function loadState() {
   state.project = st.project; state.root = st.root;
   $('project').textContent = st.name;
   $('project').title = st.project;
-  $('rootTag').textContent = st.root;
+  showRoot(st.root);
   document.title = `${st.name} — Aether`;
 
   $('recents').textContent = '';
@@ -1042,12 +1190,13 @@ async function loadState() {
 }
 
 async function switchProject(path) {
-  $('projects').hidden = true;
-  setStatus('opening…', 'busy');
+  closeModal('projects');
+  setStatus('Opening…', 'busy');
   try {
     const { root } = await api('POST', '/api/project', { path });
     state.pdf = null; state.open = []; state.bad = new Set(); collapsed.clear();
     $('pdfview').textContent = '';
+    chatEmptyState();
     $('chat').textContent = '';        // the server dropped the Claude session with the project
     await loadState();
     await openFile(root);
@@ -1057,11 +1206,11 @@ async function switchProject(path) {
 
 $('project').onclick = async () => {
   await loadState();
-  $('projects').hidden = false;
+  openModal('projects');
   $('projectPath').value = ''; $('projectPath').focus();
 };
-$('projectCancel').onclick = () => { $('projects').hidden = true; };
-$('projects').onclick = (e) => { if (e.target === $('projects')) $('projects').hidden = true; };
+$('projectCancel').onclick = () => closeModal('projects');
+$('projects').onclick = (e) => { if (e.target === $('projects')) closeModal('projects'); };
 $('projectOpen').onclick = () => {
   const path = $('projectPath').value.trim();
   if (path) switchProject(path);
@@ -1073,7 +1222,7 @@ $('projectPath').onkeydown = (e) => {
 $('setRoot').onclick = async () => {
   if (!state.file.endsWith('.tex')) return setStatus('root must be a .tex file', 'err');
   const { root } = await api('POST', '/api/root', { name: state.file });
-  state.root = root; $('rootTag').textContent = root;
+  state.root = root; showRoot(root);
   setStatus(`root → ${root}`, 'ok');
   compile();
 };
@@ -1081,8 +1230,10 @@ $('setRoot').onclick = async () => {
 try {
   document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
   $('auto').checked = !!localStorage.getItem('auto');
+  $('autoWrap').classList.toggle('on', $('auto').checked);
 } catch {}
 
 loadState()
   .then(st => openFile(st.root))
+  .then(() => { const i = cm.getScrollInfo(); markAxis(scrollFraction(i.top, i.height, i.clientHeight)); })
   .then(() => Promise.all([loadBib(), compile()]));
