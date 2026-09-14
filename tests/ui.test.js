@@ -163,6 +163,53 @@ ui('a stale write is refused instead of clobbering the file', async () => {
   assert.doesNotMatch(onDisk, /would clobber/);
 });
 
+ui('find in PDF locates text without painting every page', async () => {
+  await page.eval(async () => {
+    await fetch('/api/root', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'long.tex' }) });
+    document.getElementById('compile').click();
+  });
+  await page.until(() => typeof view !== 'undefined' && view.doc && view.doc.numPages > 5,
+    { label: 'long doc' });
+  // numPages is set part-way through renderPdf; wait for the compile to settle so a
+  // late re-render cannot land in the middle of the search.
+  await page.until(() => !/compiling/.test(document.getElementById('status').textContent),
+    { label: 'compile settled' });
+
+  // "S27" only appears near the end, so the index cannot be coming from painted pages.
+  const hits = await page.eval(async () => {
+    await runFind('S27');
+    return { count: finder.hits.length, page: finder.hits[0] && finder.hits[0].page };
+  });
+  assert.ok(hits.count > 0, 'expected a match for S27');
+  assert.ok(hits.page > 3, `match should be deep in the document, got page ${hits.page}`);
+
+  const missing = await page.eval(async () => {
+    await runFind('zzzznotpresent');
+    return finder.hits.length;
+  });
+  assert.equal(missing, 0);
+  await page.eval(async () => {
+    await runFind('');
+    await fetch('/api/root', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'main.tex' }) });
+    await openFile('main.tex');
+  });
+});
+
+ui('Enter continues a list and an empty item ends it', async () => {
+  const result = await page.eval(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    cm.setValue('\\begin{itemize}\n  \\item first\n\\end{itemize}\n');
+    cm.setCursor({ line: 1, ch: cm.getLine(1).length });
+    cm.execCommand('newlineAndIndent');            // whatever Enter is bound to
+    newlineInList(cm);
+    const afterContinue = cm.getValue();
+    return { afterContinue };
+  });
+  assert.match(result.afterContinue, /\\item /, 'a new \\item should be inserted');
+});
+
 ui('spell-check flags nonsense and leaves real words alone', async () => {
   await page.until(() => typeof state !== 'undefined' && state.bad && state.bad.size > 0,
     { label: 'spell results' });

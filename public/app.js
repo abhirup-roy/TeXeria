@@ -138,6 +138,10 @@ async function renderPdf(url, keepScroll = true) {
   box.replaceChildren(frag);
   view.pages = wraps;
   box.scrollTop = ratio * box.scrollHeight;   // land in the same spot after a recompile
+  // A recompile replaces the document, so an active search has to be rebuilt against
+  // it. Clearing instead would silently wipe results if a re-render landed just after
+  // a search — which is exactly what happened.
+  if (finder.query) reindex();
   $('zoomLabel').textContent = `${Math.round(view.scale * 100)}%`;
   updatePageLabel();
   // Every recompile loads a new document; without this each one leaks a worker port
@@ -196,6 +200,116 @@ const rezoom = (fn) => {
 $('zoomIn').onclick = () => rezoom(s => s * 1.2);
 $('zoomOut').onclick = () => rezoom(s => s / 1.2);
 $('zoomFit').onclick = () => { view.fitWidth = true; if (state.pdf) renderPdf(`/out/${state.pdf}?t=${Date.now()}`); };
+
+/* ══ find in the PDF ════════════════════════════════════════════ */
+// The index comes from getTextContent, which needs no rendering — so a match on
+// page 90 is found without painting the 89 pages before it.
+const finder = { query: '', hits: [], at: -1 };
+
+async function buildIndex(query, doc = view.doc) {
+  if (!doc || !query) return [];
+  const needle = query.toLowerCase();
+  const hits = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const text = (await page.getTextContent()).items.map(t => t.str).join('').toLowerCase();
+    let from = 0, nth = 0;
+    for (;;) {
+      const at = text.indexOf(needle, from);
+      if (at < 0) break;
+      hits.push({ page: i, nth: nth++ });
+      from = at + needle.length;
+    }
+  }
+  return hits;
+}
+
+// Rebuild the hit list for the current document without moving the viewport.
+async function reindex() {
+  if (!finder.query) return;
+  finder.hits = await buildIndex(finder.query);
+  finder.at = finder.hits.length ? Math.min(Math.max(finder.at, 0), finder.hits.length - 1) : -1;
+  $('pdfFindCount').textContent = finder.hits.length
+    ? `${finder.at + 1}/${finder.hits.length}` : '0';
+}
+
+let findTimer;
+async function runFind(query) {
+  finder.query = query;
+  clearMarks();
+  if (!query) { $('pdfFindCount').textContent = ''; finder.hits = []; finder.at = -1; return; }
+  $('pdfFindCount').textContent = '…';
+  finder.hits = await buildIndex(query);
+  finder.at = finder.hits.length ? 0 : -1;
+  if (!finder.hits.length) { $('pdfFindCount').textContent = '0'; return; }
+  await gotoHit(0);
+}
+
+const clearMarks = () => {
+  for (const m of $('pdfview').querySelectorAll('.textLayer mark')) {
+    m.replaceWith(document.createTextNode(m.textContent));
+  }
+};
+
+async function gotoHit(i) {
+  if (!finder.hits.length) return;
+  finder.at = (i + finder.hits.length) % finder.hits.length;
+  const hit = finder.hits[finder.at];
+  $('pdfFindCount').textContent = `${finder.at + 1}/${finder.hits.length}`;
+
+  const wrap = view.pages[hit.page - 1];
+  if (!wrap) return;
+  wrap.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // The page may still be an unpainted placeholder; the observer paints it on scroll.
+  for (let t = 0; t < 40 && !wrap.querySelector('.textLayer'); t++) {
+    await new Promise(r => setTimeout(r, 100));
+  }
+  clearMarks();
+  highlight(wrap, finder.query, hit.nth);
+}
+
+// Walk the text-layer spans of one page and mark the nth occurrence.
+function highlight(wrap, query, nth) {
+  const layer = wrap.querySelector('.textLayer');
+  if (!layer) return;
+  const needle = query.toLowerCase();
+  let count = 0;
+  for (const span of layer.querySelectorAll('span')) {
+    const text = span.textContent;
+    let from = 0;
+    for (;;) {
+      const at = text.toLowerCase().indexOf(needle, from);
+      if (at < 0) break;
+      if (count === nth) {
+        // Split the span so only the matched run is wrapped.
+        const before = document.createTextNode(text.slice(0, at));
+        const mark = document.createElement('mark');
+        mark.className = 'current';
+        mark.textContent = text.slice(at, at + query.length);
+        const after = document.createTextNode(text.slice(at + query.length));
+        span.replaceChildren(before, mark, after);
+        return;
+      }
+      count++;
+      from = at + needle.length;
+    }
+  }
+}
+
+$('pdfFind').oninput = (e) => {
+  clearTimeout(findTimer);
+  const q = e.target.value.trim();
+  findTimer = setTimeout(() => runFind(q), 250);
+};
+$('pdfFind').onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === 'Return') {
+    e.preventDefault();
+    finder.hits.length ? gotoHit(finder.at + (e.shiftKey ? -1 : 1)) : runFind($('pdfFind').value.trim());
+  }
+  if (e.key === 'Escape') { $('pdfFind').value = ''; runFind(''); cm.focus(); }
+};
+$('pdfNext').onclick = () => gotoHit(finder.at + 1);
+$('pdfPrev').onclick = () => gotoHit(finder.at - 1);
 
 /* ══ SyncTeX ════════════════════════════════════════════════════ */
 // PDF click → source line.
@@ -508,9 +622,10 @@ $('ask').onsubmit = async (e) => {
   const chatBox = $('chat');
 
   try {
+    if (state.dirty) await save();          // the server reads the project from disk
     const r = await fetch('/api/ai/stream', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt, context: cm.getValue(), selection: cm.getSelection(),
+      body: JSON.stringify({ prompt, file: state.file, selection: cm.getSelection(),
         mode: 'chat', reset: resetChat }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
@@ -634,7 +749,23 @@ cm.on('change', () => {
   }
 });
 
+// Enter inside an itemize/enumerate/description keeps the list going, and a second
+// Enter on an empty \item clears it rather than leaving a stray bullet.
+function newlineInList(cm) {
+  const cur = cm.getCursor();
+  const line = cm.getLine(cur.line);
+  const m = line.match(/^(\s*)\\item(\s*)(.*)$/);
+  if (!m) return CodeMirror.Pass;
+  if (!m[3].trim()) {                       // empty item: drop it and break out
+    cm.replaceRange('', { line: cur.line, ch: 0 }, { line: cur.line, ch: line.length });
+    cm.replaceSelection('\n');
+    return;
+  }
+  cm.replaceSelection(`\n${m[1]}\\item `);
+}
+
 cm.setOption('extraKeys', {
+  'Enter': newlineInList,
   'Cmd-S': compile, 'Ctrl-S': compile,
   'Cmd-K': openInline, 'Ctrl-K': openInline,
   'Shift-Cmd-Enter': findInPdf, 'Shift-Ctrl-Enter': findInPdf,
@@ -645,7 +776,12 @@ cm.setOption('extraKeys', {
 
 document.addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && !e.shiftKey && e.key === 'f' && cm.hasFocus()) { e.preventDefault(); cm.execCommand('find'); }
+  if (mod && !e.shiftKey && e.key === 'f') {
+    e.preventDefault();
+    // Focus decides which pane gets searched.
+    if (cm.hasFocus()) cm.execCommand('find');
+    else { $('pdfFind').focus(); $('pdfFind').select(); }
+  }
   if (mod && e.altKey && e.key === 'f') { e.preventDefault(); cm.execCommand('replace'); }
   if (mod && e.key === 'g') { e.preventDefault(); cm.execCommand(e.shiftKey ? 'findPrev' : 'findNext'); }
   if (mod && e.key === 'b') { e.preventDefault(); $('toggleFiles').click(); }
@@ -762,18 +898,32 @@ CodeMirror.defineMode('spell-overlay', () => ({
 }));
 
 let spellTimer, spellOverlayOn = false;
+// Cache the verdict, not just "asked about". Remembering only which words had been
+// sent meant a word resolved as misspelled, then dropped when you switched files,
+// could never be flagged again.
+const spellGood = new Set();
+const spellBad = new Set();
+
 async function checkSpelling() {
   if (!state.file.endsWith('.tex')) return;
   const words = new Set();
-  eachProseWord(cm.getValue(), w => words.add(w));
-  if (!words.size) return;
+  eachProseWord(cm.getValue(), w => words.add(w.toLowerCase()));
+  if (!words.size) { state.bad = new Set(); $('spellState').textContent = ''; return; }
+
+  const unasked = [...words].filter(w => !spellGood.has(w) && !spellBad.has(w));
   try {
-    const { unknown, available } = await api('POST', '/api/spell', { words: [...words] });
-    if (!available) { $('spellState').textContent = 'no dictionary'; return; }
-    state.bad = new Set(unknown.map(w => w.toLowerCase()));
+    if (unasked.length) {
+      const { unknown, available } = await api('POST', '/api/spell', { words: unasked });
+      if (!available) { $('spellState').textContent = 'no dictionary'; return; }
+      const bad = new Set(unknown.map(w => w.toLowerCase()));
+      for (const w of unasked) (bad.has(w) ? spellBad : spellGood).add(w);
+    }
+    // Recomputed from the cache every time, so corrections clear and reopened files
+    // light up again without another round trip.
+    state.bad = new Set([...words].filter(w => spellBad.has(w)));
     if (!spellOverlayOn) { cm.addOverlay('spell-overlay'); spellOverlayOn = true; }
     else { cm.removeOverlay('spell-overlay'); cm.addOverlay('spell-overlay'); }
-    $('spellState').textContent = unknown.length ? `${unknown.length} spelling` : '';
+    $('spellState').textContent = state.bad.size ? `${state.bad.size} spelling` : '';
   } catch { /* spelling is a nicety; never block editing on it */ }
 }
 
@@ -791,6 +941,9 @@ cm.getWrapperElement().addEventListener('contextmenu', (e) => {
   add.onclick = async () => {
     menu.hidden = true;
     await api('POST', '/api/spell/add', { word: text });
+    const w = text.toLowerCase();
+    spellBad.delete(w); spellGood.add(w);
+    state.bad.delete(w);
     checkSpelling();
   };
   menu.append(add);

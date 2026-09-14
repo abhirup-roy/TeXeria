@@ -1,22 +1,31 @@
 #!/bin/bash
-# Builds Aether.app. The Node payload is copied into Contents/Resources, so the
-# bundle is self-contained apart from needing `node`, `latexmk` and `claude` on PATH.
+# Builds the desktop app. macOS gets Aether.app; Linux and Windows get a dist/
+# folder holding the binary next to its Node payload.
+#
+# Either way the payload (server.js + public/) sits beside the executable, which is
+# where app_dir() in main.rs looks for it.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
-APP="$ROOT/Aether.app"
 
 cargo build --release
+BIN="target/release/aether"
+[ -f "$BIN.exe" ] && BIN="$BIN.exe"
 
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/aether "$APP/Contents/MacOS/aether"
+payload() {   # payload <destination dir>
+  mkdir -p "$1"
+  cp "$ROOT/server.js" "$1/"
+  cp -R "$ROOT/public" "$1/"
+}
 
-# The server and its assets, but never a project's build output or history.
-cp "$ROOT/server.js" "$APP/Contents/Resources/"
-cp -R "$ROOT/public" "$APP/Contents/Resources/"
-
-cat > "$APP/Contents/Info.plist" <<PLIST
+case "$(uname -s)" in
+  Darwin)
+    APP="$ROOT/Aether.app"
+    rm -rf "$APP"
+    mkdir -p "$APP/Contents/MacOS"
+    cp "$BIN" "$APP/Contents/MacOS/aether"
+    payload "$APP/Contents/Resources"
+    cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -33,5 +42,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-
-echo "built $APP"
+    echo "built $APP"
+    ;;
+  *)
+    # Linux needs libwebkit2gtk-4.1-dev at build time; Windows uses WebView2.
+    DIST="$ROOT/dist"
+    rm -rf "$DIST"
+    mkdir -p "$DIST"
+    cp "$BIN" "$DIST/"
+    payload "$DIST"
+    echo "built $DIST — run $DIST/$(basename "$BIN")"
+    ;;
+esac

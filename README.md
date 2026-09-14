@@ -4,8 +4,8 @@ A local LaTeX editor. Overleaf's workflow, your machine, your Claude subscriptio
 
 ```bash
 node server.js          # → http://localhost:4711
-node server.js --selftest
-./desktop/bundle.sh     # → Aether.app (native window, macOS)
+node --test tests/      # unit tests + real-browser UI tests
+./desktop/bundle.sh     # → Aether.app (macOS) or dist/ (Linux, Windows)
 ```
 
 Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`.
@@ -27,6 +27,13 @@ so an app window and a terminal session can coexist.
   root, errors are reported against the file they really occurred in, and clicking
   one opens that file.
 
+**Not losing work**
+- Reads return a content hash and writes must quote it. If the file changed underneath
+  — another window, an external editor — the write is refused and you are offered both
+  versions rather than one silently winning. A snapshot is taken before any overwrite.
+- An external edit to the open file reloads it automatically when you have no unsaved
+  changes, and warns you when you do.
+
 **History**
 - Every project gets a version history, stored in its own `--git-dir`
   (`.aether-history/`). A project that is already a git repo keeps its own history
@@ -45,14 +52,17 @@ so an app window and a terminal session can coexist.
 - `⌘B` toggles the file tree. Subfolders work — `chapters/`, `figures/` and so on —
   and creating `chapters/intro.tex` creates the folder.
 - Paste an image straight into the editor — it uploads and inserts a full `figure` block.
-- `⌘F` find, `⌘⌥F` replace, `⌘G` next, `⌘L` go to line.
+- `⌘F` find, `⌘⌥F` replace, `⌘G` next, `⌘L` go to line. With the preview focused,
+  `⌘F` searches the PDF instead — the index comes from the text content, so a hit on
+  page 90 is found without rendering the 89 pages before it.
+- `Enter` inside a list writes the next `\item`; on an empty one it ends the list.
 - Autosave at 1.2s idle.
 
 **Compiling**
 - `⌘S` to compile, or tick **auto** to recompile 2.5s after you stop typing.
 - The PDF pane keeps your scroll position across recompiles, and only paints the pages
   you can actually see, so a long document stays responsive.
-- PDF text is selectable and copyable.
+- PDF text is selectable, copyable and searchable.
 - Errors from the TeX log land in a click-to-jump bar and highlight the offending line.
   Each one gets a **Fix** button that sends it to Claude and routes the answer through
   the same preview as `⌘K`.
@@ -66,10 +76,12 @@ so an app window and a terminal session can coexist.
 **Claude**
 - `⌘K` edits the selection: you get a side-by-side *current vs proposed* preview and
   apply only if you want. Applied as one edit, so `⌘Z` reverts it whole.
-- `✦` opens a chat panel with the document as context. Replies stream token by token,
-  and the conversation continues across turns — follow-up questions work. The document
-  is only resent when it has actually changed, so a follow-up costs a fraction of the
-  first message. Code blocks
+- `✦` opens a chat panel. The assistant sees the **whole project** — the root document
+  and everything it `\input`s — plus the last compile's errors, so "why won't this
+  build" is answerable without copy-paste. Replies stream token by token and the
+  conversation continues across turns.
+- Only files that actually changed are resent, so a follow-up costs a fraction of the
+  first message (typically ~1000 characters down to ~190). Code blocks
   get an *Insert at cursor* button. **clear** starts a fresh conversation, as does
   switching project.
 
@@ -84,6 +96,7 @@ so an app window and a terminal session can coexist.
 | `public/style.css` | Theme tokens at the top; change `--accent` to restyle. |
 | `public/vendor/` | CodeMirror 5 and pdf.js, vendored so it all works offline. |
 | `desktop/` | ~70 lines of Rust (tao + wry) wrapping it in a native window. |
+| `tests/` | `node:test`. The browser harness drives real headless Chromium over CDP using Node's built-in WebSocket — no dependencies. |
 
 ## LLM access
 
@@ -98,6 +111,17 @@ combination worth having.
 Anthropic and OpenAI do not offer consumer-subscription OAuth that a third-party
 app may use for LLM calls — the CLI is the sanctioned path. To add OpenAI, swap
 the `run('claude', ...)` call in `/api/ai` for a `codex` CLI call or an API-key fetch.
+
+## Tests
+
+`node --test tests/` runs everything. The UI tests need a Chromium-based browser and
+skip cleanly without one; each candidate is probed with a real CDP round-trip, because
+some builds accept the debugging socket and then ignore every command.
+
+Every UI test is a regression that actually shipped: a stale element reference that
+killed the whole script, unpainted page placeholders collapsing under flexbox, lazy
+rendering, compiling the root rather than the open file, the write-conflict path, and
+spell-check.
 
 ## Not built
 

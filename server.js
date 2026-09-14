@@ -254,6 +254,8 @@ async function snapshot(label) {
   return (await git(['rev-parse', 'HEAD'])).out.trim();
 }
 
+let lastCompile = '';
+
 // Two tabs compiling into one .build corrupt each other's aux files.
 let compileChain = Promise.resolve();
 const serialize = (fn) => {
@@ -266,7 +268,47 @@ const serialize = (fn) => {
 // Document text reaches the model as context, so it can carry whatever the document
 // author wrote. Strip every tool: this assistant only needs to produce LaTeX.
 const CLAUDE_BASE = ['--disallowed-tools', '*', '--strict-mcp-config'];
-const chat = { session: null, docHash: null };
+const chat = { session: null, docHash: null, files: new Map() };
+
+// Follow \input / \include from the root so the assistant sees the whole document,
+// not just whichever file happens to be on screen.
+async function projectContext(openFile) {
+  const root = await resolveRoot();
+  const seen = new Set();
+  const out = [];
+
+  const visit = async (name, depth = 0) => {
+    if (depth > 5 || seen.has(name)) return;
+    seen.add(name);
+    let full;
+    try { full = safe(name); } catch { return; }
+    const text = await readFile(full, 'utf8').catch(() => null);
+    if (text === null) return;
+    out.push({ name, text });
+    for (const m of text.matchAll(/\\(?:input|include)\s*\{([^}]+)\}/g)) {
+      const child = m[1].trim();
+      await visit(child.endsWith('.tex') ? child : `${child}.tex`, depth + 1);
+    }
+  };
+
+  await visit(root);
+  if (openFile && !seen.has(openFile)) await visit(openFile);   // scratch files too
+  return { root, files: out };
+}
+
+// Only the files that changed since this session last saw them are worth resending.
+function bundleContext({ root, files }, session) {
+  const parts = [];
+  const unchanged = [];
+  for (const f of files) {
+    const h = hash(f.text);
+    if (session?.session && session.files.get(f.name) === h) { unchanged.push(f.name); continue; }
+    session?.files.set(f.name, h);
+    parts.push(`--- FILE: ${f.name}${f.name === root ? ' (root document)' : ''} ---\n${f.text}`);
+  }
+  if (unchanged.length) parts.push(`(unchanged since the last message: ${unchanged.join(', ')})`);
+  return parts.join('\n\n');
+}
 
 const RULES = {
   edit: 'You are editing LaTeX. Reply with ONLY the replacement LaTeX for the selected text. No markdown fences, no commentary.',
@@ -278,7 +320,8 @@ const hash = (s) => createHash('sha1').update(s).digest('hex');
 // A resumed session still has the document from the previous turn in its context.
 // Resending it every time pays for the whole thing again on each follow-up, so send
 // it only when it has actually changed since this session last saw it.
-const buildPrompt = ({ mode, prompt, context = '', selection = '' }, session = null) => {
+const buildPrompt = ({ mode, prompt, context = '', selection = '', project = '', log = '' },
+                     session = null) => {
   let doc = context && `--- DOCUMENT ---\n${context}`;
   if (session && context) {
     const h = hash(context);
@@ -291,7 +334,8 @@ const buildPrompt = ({ mode, prompt, context = '', selection = '' }, session = n
   }
   return [
     RULES[mode] || RULES.chat,
-    doc,
+    project || doc,
+    log && `--- LAST COMPILE ---\n${log}`,
     selection && `--- SELECTED ---\n${selection}`,
     `--- REQUEST ---\n${prompt}`,
   ].filter(Boolean).join('\n\n');
@@ -451,7 +495,12 @@ const routes = {
     const log = await readFile(logPath, 'utf8').catch(() => r.out + r.err);
     const pdf = target.replace(/\.tex$/, '.pdf');
     const built = await stat(join(OUT, pdf)).then(() => true).catch(() => false);
-    json(res, 200, { ok: r.code === 0 && built, root: target, pdf: built ? pdf : null, ...parseLog(log) });
+    const parsed = parseLog(log);
+    lastCompile = parsed.errors.length || parsed.warnings.length
+      ? [...parsed.errors.map(e => `error ${e.file || target}:${e.line ?? '?'}: ${e.msg}`),
+         ...parsed.warnings.slice(0, 10).map(w => `warning: ${w.msg}`)].join('\n')
+      : '';
+    json(res, 200, { ok: r.code === 0 && built, root: target, pdf: built ? pdf : null, ...parsed });
   },
 
   // SyncTeX: map a PDF point to a source line, or a source line to a PDF point.
@@ -486,7 +535,11 @@ const routes = {
   // across turns, so follow-up questions actually follow up.
   'POST /api/ai/stream': async (req, res) => {
     const opts = await body(req);
-    if (opts.reset) { chat.session = null; chat.docHash = null; }
+    if (opts.reset) { chat.session = null; chat.docHash = null; chat.files.clear(); }
+    // Read from disk rather than trusting one editor buffer: the client saves first.
+    const ctx = await projectContext(opts.file).catch(() => null);
+    if (ctx) opts.project = bundleContext(ctx, chat);
+    if (opts.includeLog !== false) opts.log = lastCompile;
     const prompt = buildPrompt(opts, chat);
     console.log(`ai: ${prompt.length} chars${chat.session ? ' (resumed)' : ' (new session)'}`);
 
