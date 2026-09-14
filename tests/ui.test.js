@@ -1,0 +1,174 @@
+// End-to-end tests against the real UI in a real browser. Every case here is a
+// regression that actually shipped at some point.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, writeFile, mkdir, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { launch } from './browser.js';
+
+const PORT = 4799;
+const URL = `http://127.0.0.1:${PORT}`;
+let proj, server, page;
+
+const MAIN = `\\documentclass[11pt]{article}
+\\begin{document}
+\\input{chapters/intro}
+\\section{Second}
+Some prose with a delibrate typo in it.
+\\end{document}
+`;
+
+const LONG = `\\documentclass[11pt]{article}
+\\begin{document}
+${Array.from({ length: 30 }, (_, i) =>
+  `\\section{S${i}}\n` + 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(18)).join('\n\n')}
+\\end{document}
+`;
+
+before(async () => {
+  proj = await mkdtemp(join(tmpdir(), 'aether-test-'));
+  await mkdir(join(proj, 'chapters'), { recursive: true });
+  await writeFile(join(proj, 'main.tex'), MAIN);
+  await writeFile(join(proj, 'chapters', 'intro.tex'), '\\section{Intro}\nChapter text.\n');
+  await writeFile(join(proj, 'long.tex'), LONG);
+
+  server = spawn('node', ['server.js'], {
+    env: { ...process.env, PORT: String(PORT), AETHER_PROJECT: proj },
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(`${URL}/api/state`).then(r => r.ok).catch(() => false)) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+
+  page = await launch();
+  if (!page) return;                       // every test skips; see the guard below
+  await page.goto(URL);
+  await page.until(() => typeof state !== 'undefined' && !!state.project, { label: 'app boot' });
+  await page.until(() => /compiled|error|warning/.test(document.getElementById('status').textContent),
+    { label: 'first compile' });
+});
+
+after(async () => {
+  await page?.close();
+  server?.kill();
+  await rm(proj, { recursive: true, force: true }).catch(() => {});
+});
+
+// Without a usable browser these skip rather than fail: the suite still runs in CI
+// or on a machine with no Chromium.
+// node:test's `skip` option takes a boolean or a string, never a function - a
+// function is simply truthy, which silently skipped every test below.
+const ui = (name, fn) => test(name, async (t) => {
+  if (!page) return t.skip('no CDP-capable browser');
+  await fn(t);
+});
+
+ui('the page boots with no uncaught errors', async () => {
+  // A stale getElementById on a removed node once killed the whole script, and
+  // everything below that line silently stopped existing.
+  assert.deepEqual(await page.errors(), []);
+});
+
+ui('startup code at the very end of app.js actually ran', async () => {
+  assert.ok(await page.eval(() => !!state.project), 'loadState() ran');
+  assert.ok(await page.eval(() => document.getElementById('tree').children.length > 0), 'tree rendered');
+  assert.equal(await page.eval(() => typeof document.getElementById('theme').onclick), 'function');
+});
+
+ui('the file tree shows subfolders', async () => {
+  const labels = await page.eval(() =>
+    [...document.querySelectorAll('#tree .node')].map(n => n.title));
+  assert.ok(labels.includes('chapters'), 'directory row');
+  assert.ok(labels.includes('chapters/intro.tex'), 'nested file');
+});
+
+ui('the root document is compiled, not whichever file is open', async () => {
+  await page.eval(async () => {
+    await openFile('chapters/intro.tex');
+  });
+  await page.until(() => state.file === 'chapters/intro.tex', { label: 'open subfile' });
+  await page.eval(() => document.getElementById('compile').click());
+  await page.until(() => !/compiling/.test(document.getElementById('status').textContent),
+    { label: 'compile finish' });
+  assert.equal(await page.eval(() => state.root), 'main.tex');
+  assert.equal(await page.eval(() => state.pdf), 'main.pdf');
+  await page.eval(async () => { await openFile('main.tex'); });
+});
+
+ui('unpainted page placeholders keep their height', async () => {
+  // .page divs are flex children. With no canvas inside them yet they have no
+  // intrinsic size, and the flex column collapsed all of them to ~14px.
+  await page.eval(async () => {
+    await fetch('/api/root', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'long.tex' }) });
+    document.getElementById('compile').click();
+  });
+  await page.until(() => typeof view !== 'undefined' && view.doc && view.doc.numPages > 5,
+    { label: 'long doc rendered' });
+
+  const geom = await page.eval(() => {
+    const box = document.getElementById('pdfview');
+    const first = box.querySelector('.page');
+    return {
+      pages: box.querySelectorAll('.page').length,
+      height: first.getBoundingClientRect().height,
+      scrollH: box.scrollHeight,
+      clientH: box.clientHeight,
+    };
+  });
+  assert.ok(geom.pages > 5, `expected a multi-page document, got ${geom.pages}`);
+  assert.ok(geom.height > 100, `placeholder collapsed to ${geom.height}px`);
+  assert.ok(geom.scrollH > geom.clientH * 2, 'document should be scrollable');
+});
+
+ui('only the visible pages are painted', async () => {
+  const counts = await page.eval(() => {
+    const box = document.getElementById('pdfview');
+    return { total: box.querySelectorAll('.page').length,
+             painted: box.querySelectorAll('.page canvas').length };
+  });
+  assert.ok(counts.painted < counts.total,
+    `all ${counts.total} pages were painted; lazy rendering is not working`);
+});
+
+ui('a stale write is refused instead of clobbering the file', async () => {
+  await page.eval(async () => {
+    await fetch('/api/root', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'main.tex' }) });
+    await openFile('main.tex');
+  });
+  // Something else writes the file behind the editor's back.
+  const outside = await fetch(`${URL}/api/file?name=main.tex`).then(r => r.json());
+  await fetch(`${URL}/api/file`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'main.tex', text: MAIN + '\n% written elsewhere\n',
+      base: outside.version }),
+  });
+
+  const status = await page.eval(async () => {
+    const r = await fetch('/api/file', {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'main.tex', text: '% would clobber', base: state.version }),
+    });
+    return { code: r.status, body: await r.json() };
+  });
+  assert.equal(status.code, 409);
+  assert.ok(status.body.conflict);
+
+  const onDisk = await readFile(join(proj, 'main.tex'), 'utf8');
+  assert.match(onDisk, /written elsewhere/, 'the other write must survive');
+  assert.doesNotMatch(onDisk, /would clobber/);
+});
+
+ui('spell-check flags nonsense and leaves real words alone', async () => {
+  await page.until(() => typeof state !== 'undefined' && state.bad && state.bad.size > 0,
+    { label: 'spell results' });
+  const bad = await page.eval(() => [...state.bad]);
+  assert.ok(bad.includes('delibrate'), `expected the typo to be flagged, got ${bad}`);
+  for (const w of ['prose', 'section', 'with']) {
+    assert.ok(!bad.includes(w), `${w} should not be flagged`);
+  }
+});

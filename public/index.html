@@ -109,6 +109,17 @@
 
 <div class="menu" id="spellMenu" hidden></div>
 
+<div class="modal" id="conflict" hidden>
+  <div class="card">
+    <label>This file changed on disk</label>
+    <p class="hint"><b id="conflictFile"></b> was modified by something else — another
+      window, or an editor outside Aether. Your unsaved changes are still in the editor.</p>
+    <div class="row"><span class="hint">A snapshot is taken before overwriting.</span>
+      <span><button class="btn" id="conflictTheirs">Reload from disk</button>
+      <button class="btn primary" id="conflictMine">Keep my version</button></span></div>
+  </div>
+</div>
+
 <div class="modal" id="projects" hidden>
   <div class="card">
     <label>Open project folder</label>

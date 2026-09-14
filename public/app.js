@@ -4,12 +4,16 @@ const api = async (method, path, body) => {
   const r = await fetch(path, body ? { method, headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body) } : { method });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) {
+    const err = new Error(j.error || r.statusText);
+    Object.assign(err, j);            // carries `conflict`, `text`, `version`
+    throw err;
+  }
   return j;
 };
 
 const state = { file: 'main.tex', root: 'main.tex', project: '', pdf: null, dirty: false,
-  marks: [], bib: [], files: [], open: [], bad: new Set() };
+  marks: [], bib: [], files: [], open: [], bad: new Set(), version: null, conflict: null };
 const setStatus = (text, kind = '') => { $('status').textContent = text; $('status').className = `status ${kind}`; };
 
 const cm = CodeMirror.fromTextArea($('code'), {
@@ -291,18 +295,69 @@ function renderTree(files) {
 
 async function openFile(name) {
   if (state.dirty) await save();
-  const { text } = await api('GET', `/api/file?name=${encodeURIComponent(name)}`);
-  state.file = name; state.dirty = false;
+  const { text, version } = await api('GET', `/api/file?name=${encodeURIComponent(name)}`);
+  state.file = name; state.dirty = false; state.version = version;
   if (!state.open.includes(name)) state.open = [...state.open, name].slice(-8);
   cm.setValue(text); cm.clearHistory(); cm.focus();
   loadFiles(); refreshMeta(); checkSpelling();
 }
 
-async function save() {
-  await api('PUT', '/api/file', { name: state.file, text: cm.getValue() });
-  state.dirty = false; loadFiles();
-  if (state.file.endsWith('.bib')) loadBib();   // keep \cite{} completions current
+async function save(force = false) {
+  const name = state.file, text = cm.getValue();
+  try {
+    const r = await api('PUT', '/api/file', { name, text, base: state.version, force });
+    state.version = r.version;
+    state.dirty = false; loadFiles();
+    if (name.endsWith('.bib')) loadBib();   // keep \cite{} completions current
+  } catch (e) {
+    if (e.conflict) return showConflict(e);   // never overwrite someone else's work
+    throw e;
+  }
 }
+
+// The file moved under us. Offer both sides rather than picking one.
+function showConflict(e) {
+  state.conflict = e;
+  $('conflictFile').textContent = state.file;
+  $('conflict').hidden = false;
+}
+
+$('conflictTheirs').onclick = async () => {
+  $('conflict').hidden = true;
+  const { text, version } = await api('GET', `/api/file?name=${encodeURIComponent(state.file)}`);
+  cm.setValue(text); state.version = version; state.dirty = false;
+  setStatus('reloaded from disk', 'ok');
+};
+$('conflictMine').onclick = async () => {
+  $('conflict').hidden = true;
+  await api('POST', '/api/snapshot', { label: `before overwriting ${state.file}` }).catch(() => {});
+  await save(true);
+  setStatus('overwrote disk version', 'ok');
+};
+
+/* ── external changes ── */
+function watchFiles() {
+  const es = new EventSource('/api/watch');
+  es.addEventListener('change', (ev) => {
+    const { file, version } = JSON.parse(ev.data);
+    loadFiles();
+    if (file !== state.file) return;
+    if (state.dirty) {
+      // Local edits pending: warn instead of clobbering either side.
+      state.version = state.version;
+      setStatus('changed on disk — saving will ask', 'err');
+      return;
+    }
+    api('GET', `/api/file?name=${encodeURIComponent(file)}`).then(({ text, version: v }) => {
+      const cur = cm.getCursor();
+      cm.setValue(text); cm.setCursor(cur);
+      state.version = v; state.dirty = false;
+      setStatus('reloaded (changed on disk)', 'ok');
+    }).catch(() => {});
+  });
+  es.onerror = () => { /* EventSource reconnects on its own */ };
+}
+watchFiles();
 
 /* ══ outline + word count ═══════════════════════════════════════ */
 function refreshMeta() {

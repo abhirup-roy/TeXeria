@@ -75,6 +75,38 @@ const rawBody = (req, cap = 20e6) => new Promise((ok, no) => {
 
 const readJson = (p, fallback) => readFile(p, 'utf8').then(JSON.parse).catch(() => fallback);
 
+// Content hash, not mtime: survives copies, restores and filesystems with coarse clocks.
+const version = (text) => createHash('sha1').update(text ?? '').digest('hex').slice(0, 16);
+
+/* ── change notification ──────────────────────────────────────── */
+const watchers = new Set();
+const selfWrites = new Map();      // path -> version we just wrote, to ignore the echo
+let fsWatcher = null;
+
+function announce(file, v) {
+  const frame = `event: change\ndata: ${JSON.stringify({ file, version: v })}\n\n`;
+  for (const res of watchers) res.write(frame);
+}
+
+async function watchProject() {
+  fsWatcher?.close();
+  fsWatcher = null;
+  try {
+    const { watch } = await import('node:fs');
+    fsWatcher = watch(WORK, { recursive: true }, async (_type, name) => {
+      if (!name) return;
+      const rel = name.split(sep).join('/');
+      if (rel.split('/').some(seg => seg.startsWith('.')) || rel.startsWith('.build')) return;
+      const text = await readFile(join(WORK, name), 'utf8').catch(() => null);
+      if (text === null) return;
+      const v = version(text);
+      if (selfWrites.get(rel) === v) return;        // our own save coming back round
+      selfWrites.delete(rel);
+      announce(rel, v);
+    });
+  } catch { /* watching is a convenience; a platform without it still works */ }
+}
+
 // Run a command, collect output. Never throws on non-zero exit.
 const run = (cmd, args, opts = {}) => new Promise((ok) => {
   const p = spawn(cmd, args, { cwd: opts.cwd || WORK, env: process.env });
@@ -141,7 +173,10 @@ async function openProject(path) {
   WORK = dir; OUT = join(WORK, '.build');
   chat.session = null;                     // a new project is a new conversation
   chat.docHash = null;
+  chat.files = new Map();
+  selfWrites.clear();
   await ensureHistory().catch(() => {});
+  await watchProject();
   const { recents = [] } = await readJson(RECENTS, {});
   const next = [dir, ...recents.filter(p => p !== dir)].slice(0, 12);
   await writeFile(RECENTS, JSON.stringify({ recents: next }, null, 2));
@@ -288,15 +323,38 @@ const routes = {
 
   'GET /api/file': async (req, res, url) => {
     const text = await readFile(safe(url.searchParams.get('name')), 'utf8');
-    json(res, 200, { text });
+    json(res, 200, { text, version: version(text) });
   },
 
+  // Optimistic concurrency. The client sends the version it last read; if the file
+  // moved on since (another window, an external editor), the write is refused rather
+  // than silently discarding those changes.
   'PUT /api/file': async (req, res) => {
-    const { name, text } = await body(req);
+    const { name, text, base, force } = await body(req);
     const p = safe(name);
+    const current = await readFile(p, 'utf8').catch(() => null);
+    if (current !== null && base !== undefined && !force) {
+      const now = version(current);
+      if (now !== base) {
+        return json(res, 409, { error: 'file changed on disk', conflict: true,
+          text: current, version: now });
+      }
+    }
     await mkdir(dirname(p), { recursive: true });
     await writeFile(p, text ?? '');
-    json(res, 200, { ok: true });
+    const v = version(text ?? '');
+    selfWrites.set(relName(p), v);          // so our own write does not echo back
+    json(res, 200, { ok: true, version: v });
+  },
+
+  // Tells open windows when a file changes underneath them.
+  'GET /api/watch': async (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache',
+      connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write(': connected\n\n');
+    watchers.add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => { clearInterval(ping); watchers.delete(res); });
   },
 
   'POST /api/file': async (req, res) => {
@@ -479,7 +537,10 @@ const serveStatic = async (res, urlPath) => {
   res.end(data);
 };
 
-// `node server.js --selftest` — the one check that fails if log parsing breaks.
+export { parseLog, safe, relName, isWord, stems, buildPrompt, version, setWork };
+const setWork = (dir) => { WORK = dir; OUT = join(dir, '.build'); };
+
+// `node server.js --selftest` — kept as a fast smoke check; tests/ covers more.
 if (process.argv[2] === '--selftest') {
   const { strict: assert } = await import('node:assert');
   const a = parseLog('./broken.tex:3: Undefined control sequence.\nLaTeX Warning: Reference `x\' undefined.');
@@ -515,7 +576,7 @@ if (process.argv[2] === '--selftest') {
   process.exit(0);
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     const handler = routes[`${req.method} ${url.pathname}`];
@@ -530,10 +591,17 @@ createServer(async (req, res) => {
     if (res.headersSent) return res.end();
     json(res, e.code === 'ENOENT' ? 404 : 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', async () => {
-  const { recents = [] } = await readJson(RECENTS, {});
-  if (recents[0]) await openProject(recents[0]).catch(() => {});
+});
+
+if (import.meta.main) server.listen(PORT, '127.0.0.1', async () => {
+  // AETHER_PROJECT pins the project, which is how the tests get a throwaway one.
+  if (process.env.AETHER_PROJECT) await openProject(process.env.AETHER_PROJECT).catch(() => {});
+  else {
+    const { recents = [] } = await readJson(RECENTS, {});
+    if (recents[0]) await openProject(recents[0]).catch(() => {});
+  }
   await mkdir(WORK, { recursive: true });
+  await watchProject();
   const main = join(WORK, 'main.tex');
   await stat(main).catch(() => writeFile(main, SAMPLE));
   console.log(`\n  Aether  →  http://localhost:${PORT}\n  project: ${WORK}\n`);

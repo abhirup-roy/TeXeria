@@ -2,3 +2,4 @@ workspace/.build/
 workspace/.aether-history/
 Aether.app/
 desktop/target/
+node_modules/
