@@ -307,3 +307,96 @@ ui('spell-check flags nonsense and leaves real words alone', async () => {
     assert.ok(!bad.includes(w), `${w} should not be flagged`);
   }
 });
+
+ui('a comment stays on its text through edits above it and a reload', async () => {
+  const r = await page.eval(async () => {
+    await openFile('main.tex');
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    const line = cm.getValue().split('\n').findIndex(l => l.includes('Some prose'));
+    cm.setSelection({ line, ch: 0 }, { line, ch: 10 });
+    startComment();
+    document.querySelector('.note-draft textarea').value = 'tighten this';
+    document.querySelector('.note-draft').requestSubmit();
+    await new Promise(res => setTimeout(res, 300));
+    cm.replaceRange('% pushed down\n', { line: 0, ch: 0 });
+    await save();                                    // anchors are recorded on save
+    await reloadFromDisk();                          // setValue drops marks; they must come back
+    await new Promise(res => setTimeout(res, 50));
+    const m = notes.marks[0] && notes.marks[0].find();
+    const stored = (await (await fetch('/api/comments')).json()).comments[0];
+    return { text: m && cm.getRange(m.from, m.to), stored: [stored.quote, stored.line], wanted: line + 2 };
+  });
+  assert.equal(r.text, 'Some prose');
+  assert.deepEqual(r.stored, ['Some prose', r.wanted]);
+  const source = await readFile(join(proj, 'main.tex'), 'utf8');
+  assert.doesNotMatch(source, /tighten this/, 'comments never enter the source');
+});
+
+ui('moving a file repoints \\input and the root still compiles', async () => {
+  const r = await page.eval(async () => {
+    window.prompt = () => 'parts/intro.tex';
+    await moveFlow('chapters/intro.tex');
+    await openFile('main.tex');
+    await compile();
+    return { input: cm.getValue().match(/\\input\{[^}]*\}/)[0], errors: state.log.errors.length };
+  });
+  assert.equal(r.input, '\\input{parts/intro}');
+  assert.equal(r.errors, 0);
+});
+
+// Plain HTTP against the spawned server, so this runs without a browser.
+test('synctex: a file in a subfolder maps to the PDF and back', async () => {
+  const post = (path, body) => fetch(`${URL}${path}`, { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  await fetch(`${URL}/api/root`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'main.tex' }) });
+  const built = await post('/api/compile', {});
+  assert.ok(built.pdf, `compile failed: ${JSON.stringify(built.errors)}`);
+  // A bare basename ("intro.tex") never matched a file under chapters/.
+  const to = await post('/api/synctex', { mode: 'view', pdf: built.pdf, tex: 'chapters/intro.tex', line: 2 });
+  assert.ok(to.page >= 1, `forward search failed: ${JSON.stringify(to)}`);
+  const back = await post('/api/synctex', { mode: 'edit', pdf: built.pdf, page: to.page, x: to.x, y: to.y });
+  const { files } = await (await fetch(`${URL}/api/files`)).json();
+  assert.ok(files.includes(back.file), `reverse search must name a project file, got ${back.file}`);
+});
+
+ui('PDF text is found in the source despite hyphenation, ligatures and macros', async () => {
+  const r = await page.eval(() => {
+    const src = 'the efficient method in Chapter~\\ref{ch:m},\nfollowing the classic';
+    const span = (needle) => { const h = findLoose(src, needle); return h && src.slice(h[0], h[1]); };
+    return { hyph: span('in Chapter 2, fol-\nlowing the classic'), lig: span('the eﬃcient method'),
+      none: findLoose(src, 'nothing like it') };
+  });
+  assert.equal(r.hyph, 'in Chapter~\\ref{ch:m},\nfollowing the classic');
+  assert.equal(r.lig, 'the efficient method');
+  assert.equal(r.none, null);
+});
+
+ui('addressing comments: accept resolves and moves on, Esc skips', async () => {
+  const r = await page.eval(async () => {
+    await openFile('long.tex');
+    const add = async (line, text) => {
+      cm.setSelection({ line, ch: 0 }, { line, ch: 5 });
+      startComment();
+      document.querySelector('.note-draft textarea').value = text;
+      document.querySelector('.note-draft').requestSubmit();
+      await new Promise(res => setTimeout(res, 300));
+    };
+    await add(3, 'first'); await add(6, 'second');
+    const real = window.fetch;
+    window.fetch = async (url, opts) => String(url).includes('/api/ai/edit')
+      ? new Response('event: done\ndata: {"text":"REPLACED"}\n\n', { status: 200 }) : real(url, opts);
+    try {
+      addressComments(notes.list.filter(c => !c.resolved && c.file === 'long.tex'));
+      await new Promise(res => setTimeout(res, 800));
+      acceptKedit();
+      await new Promise(res => setTimeout(res, 1500));
+      closeKbar();                                   // Esc on the second
+      await new Promise(res => setTimeout(res, 500));
+    } finally { window.fetch = real; }
+    return { state: notes.list.filter(c => c.file === 'long.tex').map(c => [c.text, c.resolved]),
+      replaced: cm.getValue().split('REPLACED').length - 1 };
+  });
+  assert.deepEqual(r.state, [['first', true], ['second', false]]);
+  assert.equal(r.replaced, 1, 'only the accepted proposal reaches the buffer');
+});

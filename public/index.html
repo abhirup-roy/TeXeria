@@ -27,6 +27,11 @@
   <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2.2 12.4V4.2a.6.6 0 0 1 .6-.6h3.1l1.5 1.7h5.8a.6.6 0 0 1 .6.6v6.5a.6.6 0 0 1-.6.6H2.8a.6.6 0 0 1-.6-.6z"/></symbol>
   <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4z"/><path d="M9 2.4v3h3"/></symbol>
   <symbol id="i-doc" viewBox="0 0 16 16"><rect x="3.4" y="2" width="9.2" height="12" rx="1"/><path d="M5.8 5.4h4.4M5.8 8h4.4M5.8 10.6h2.6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M5.6 4.2h7.8M5.6 8h7.8M5.6 11.8h7.8"/><path d="M2.6 4.2h.8M2.6 8h.8M2.6 11.8h.8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M6.6 4 2.6 8l4 4"/><path d="M2.6 8h7.2a3.6 3.6 0 0 1 0 7.2H8.4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.4V2.6M4.9 5.7 8 2.6l3.1 3.1"/><path d="M2.8 11.6v1.8h10.4v-1.8"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><path d="M3.6 8h.1M8 8h.1M12.4 8h.1" stroke-width="2.4"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
 </defs></svg>
 
@@ -81,12 +86,28 @@
       <button class="side-tab on" data-tab="files">Files</button>
       <button class="side-tab" data-tab="outline">Outline</button>
       <button class="side-tab" data-tab="history">History</button>
+      <button class="side-tab" data-tab="notes">Notes<span class="count" id="notesCount"></span></button>
+    </div>
+    <div class="side-search" id="searchWrap">
+      <input id="projSearch" placeholder="Search project  ⌘⇧F" spellcheck="false" autocomplete="off" aria-label="Search all files">
+      <span id="projSearchCount" aria-live="polite"></span>
       <button class="btn icon bare" id="newFolderFile" aria-label="New file" title="New file or folder">
         <svg class="ico"><use href="#i-plus"/></svg></button>
+      <button class="btn icon bare" id="uploadBtn" aria-label="Upload files" title="Upload files (or drop them on the file list)">
+        <svg class="ico"><use href="#i-upload"/></svg></button>
+      <input type="file" id="uploadInput" multiple hidden>
     </div>
+    <div class="side-body" id="searchResults" hidden aria-label="Search results"></div>
     <div class="side-body" id="tree" role="tree" aria-label="Project files"></div>
     <div class="side-body" id="outline" hidden></div>
     <div class="side-body" id="history" hidden></div>
+    <div class="side-body" id="notes" hidden aria-label="Comments"></div>
+    <div class="side-foot" role="toolbar" aria-label="Project">
+      <button class="btn bare" id="projOpen" title="Open a project folder">Open…</button>
+      <button class="btn bare" id="projNew" title="Create a new project">New…</button>
+      <button class="btn bare" id="projUpload" title="Upload files into this project">Upload</button>
+      <button class="btn bare" id="projReveal" title="Show this project in Finder / Explorer">Reveal</button>
+    </div>
   </aside>
 
   <section class="pane editor">
@@ -109,7 +130,7 @@
       <span class="grow"></span>
       <span id="spellState"></span>
       <b id="words">0 words</b>
-      <span class="keys"><kbd>⌘F</kbd> find · <kbd>⌘K</kbd> ask · <kbd>⌘⇧↵</kbd> locate</span>
+      <span class="keys"><kbd>⌘F</kbd> find · <kbd>⌥W</kbd> close · <kbd>⌘K</kbd> ask · <kbd>⌘⌥M</kbd> comment · <kbd>⌘⇧↵</kbd> locate</span>
     </div>
   </section>
 
@@ -123,6 +144,8 @@
       <span class="zoom" id="zoomLabel">100%</span>
       <button class="btn icon bare" id="zoomIn" aria-label="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button>
       <button class="btn icon bare" id="zoomFit" aria-label="Fit width"><svg class="ico"><use href="#i-fit"/></svg></button>
+      <button class="btn icon bare" id="pdfTocBtn" aria-label="Contents" title="Contents" aria-expanded="false"><svg class="ico"><use href="#i-list"/></svg></button>
+      <button class="btn icon bare" id="pdfBack" aria-label="Back to where you were" title="Back (⌥←)" hidden><svg class="ico"><use href="#i-back"/></svg></button>
       <span class="pdffind">
         <input id="pdfFind" placeholder="Find in PDF" spellcheck="false" autocomplete="off" aria-label="Find in PDF">
         <span id="pdfFindCount" aria-live="polite"></span>
@@ -130,9 +153,11 @@
         <button class="btn icon bare" id="pdfNext" aria-label="Next match"><svg class="ico"><use href="#i-down"/></svg></button>
       </span>
       <span class="grow"></span>
-      <span id="pageLabel">—</span>
+      <span id="pageLabel"><input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Go to page" value="—"><span id="pageTotal"></span></span>
+      <button class="btn icon bare" id="pdfOpts" aria-label="PDF view options" title="View options"><svg class="ico"><use href="#i-dots"/></svg></button>
       <a class="btn icon bare" id="download" download aria-label="Download PDF"><svg class="ico"><use href="#i-save"/></svg></a>
     </div>
+    <nav class="pdftoc" id="pdfToc" hidden aria-label="Document contents"></nav>
     <div class="pdfview" id="pdfview">
       <div class="empty" id="empty"><svg class="ico"><use href="#i-doc"/></svg>Compile to see your document</div>
     </div>
@@ -141,11 +166,21 @@
   <aside class="pane ai" id="ai" hidden aria-label="Assistant">
     <div class="ai-head">Assistant
       <span class="ctx" id="ctxReadout" title="What was sent on the last message"></span>
+      <button class="btn bare" id="chatHistory" title="Continue a Claude Code conversation from this folder">History</button>
       <button class="btn bare" id="clearChat">Clear</button></div>
     <div class="chat" id="chat" role="log" aria-live="polite"></div>
+    <div class="slash" id="slash" role="listbox" aria-label="Commands" hidden></div>
+    <div class="ai-opts">
+      <label>Model
+        <select id="aiModel" aria-label="Model">
+          <option value="">default</option><option>fable</option><option>opus</option><option>sonnet</option><option>haiku</option>
+        </select></label>
+      <label title="Let Claude read and edit the project's files itself. Each turn is snapshotted to History first.">
+        <input type="checkbox" id="aiAgent"> Agent</label>
+    </div>
     <form class="ask" id="ask">
-      <textarea id="prompt" rows="2" placeholder="Ask about the document…  (↵ send, ⇧↵ newline)" aria-label="Ask Claude"></textarea>
-      <button class="btn go" type="submit">Send</button>
+      <textarea id="prompt" rows="2" placeholder="Ask about the document…  ( / for commands, ↵ send)" aria-label="Ask Claude"></textarea>
+      <button class="btn go" type="submit" id="askSend">Send</button>
     </form>
   </aside>
 </main>
@@ -177,12 +212,15 @@
     <input id="projectPath" placeholder="~/Documents/thesis" autocomplete="off" spellcheck="false">
     <div class="recents" id="recents"></div>
     <div class="row"><span class="hint">Any folder with .tex files in it</span>
-      <span class="btns"><button class="btn" id="projectCancel">Cancel</button>
+      <span class="btns"><button class="btn" id="projectBrowse">Browse…</button>
+      <button class="btn" id="projectCancel">Cancel</button>
       <button class="btn go" id="projectOpen">Open</button></span></div>
   </div>
 </div>
 
-<div class="menu" id="spellMenu" hidden role="menu"></div>
+<div class="menu" id="ctxMenu" hidden role="menu"></div>
+<div class="tip" id="tip" hidden role="tooltip"></div>
+<div class="peek" id="peek" hidden aria-hidden="true"></div>
 
 <script src="/vendor/codemirror.js"></script>
 <script src="/vendor/stex.js"></script>

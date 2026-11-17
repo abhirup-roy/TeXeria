@@ -117,3 +117,104 @@ test('version: content-addressed, stable, and sensitive to change', () => {
   assert.notEqual(version('abc'), version('abd'));
   assert.equal(version(''), version(undefined));
 });
+
+import { suggest, indexProject, renameLabel, rewritePaths, searchFiles } from '../server.js';
+
+test('spelling: suggestions are one edit away first and keep capitalisation', () => {
+  const d = new Set(['the', 'then', 'tea', 'theorem', 'separate']);
+  assert.deepEqual(suggest('teh', d).slice(0, 2), ['the', 'tea']);
+  assert.equal(suggest('Teh', d)[0], 'The');
+  assert.ok(suggest('seperate', d).includes('separate'));
+  assert.deepEqual(suggest('qqqqqq', d), []);
+});
+
+test('index: labels, refs, cites and bib entries, with comments ignored', () => {
+  const ix = indexProject([
+    { name: 'main.tex', text: [
+      '\\section{Intro}\\label{sec:intro}',
+      'See \\cref{sec:intro, fig:a} and \\citep[p.~3]{knuth84,lamport}.',
+      '% \\cite{commented}',
+      '\\begin{figure}', '\\caption{A {nice} plot}', '\\label{fig:a}', '\\end{figure}',
+      '\\nocite{*}',
+    ].join('\n') },
+    { name: 'refs.bib', text: '@book{knuth84,\n  author = {Donald {E.} Knuth},\n  title = "The {\\TeX}book",\n  year = 1984\n}\n@comment{x}\n@article{unused, title={U}}' },
+  ]);
+  assert.deepEqual(ix.labels.map(l => [l.key, l.line]), [['sec:intro', 1], ['fig:a', 6]]);
+  assert.equal(ix.labels[0].desc, 'section: Intro');
+  assert.match(ix.labels[1].desc, /^caption: A nice plot/);
+  assert.deepEqual(ix.refs.map(r => r.key), ['sec:intro', 'fig:a']);
+  assert.deepEqual(ix.cites.map(c => c.key), ['knuth84', 'lamport']);
+  assert.equal(ix.nociteAll, true);
+  assert.deepEqual(ix.bib.map(b => b.key), ['knuth84', 'unused']);
+  assert.equal(ix.bib[0].author, 'Donald E. Knuth');
+  assert.equal(ix.bib[0].year, '1984');
+  assert.equal(ix.bib[0].title, 'The TeXbook');
+  assert.equal(ix.bib[1].line, 7);
+});
+
+test('labels: rename reaches definitions, ref lists and hyperref, nothing else', () => {
+  const src = '\\label{a}\\ref{a} \\cref{b, a} \\eqref{ab} \\hyperref[a]{x} \\label{ab}';
+  const r = renameLabel(src, 'a', 'z');
+  assert.equal(r.text, '\\label{z}\\ref{z} \\cref{b, z} \\eqref{ab} \\hyperref[z]{x} \\label{ab}');
+  assert.equal(r.count, 4);
+});
+
+test('paths: a move repoints input, include and graphics, with or without extension', () => {
+  const src = '\\input{chapters/intro}\\include{./chapters/intro.tex}\\input{chapters/introduction}' +
+    '\\includegraphics[width=1in]{fig.png}\\includegraphics{fig}\\bibliography{refs,other}';
+  assert.equal(rewritePaths(src, 'chapters/intro.tex', 'ch/one.tex').text,
+    '\\input{ch/one}\\include{ch/one.tex}\\input{chapters/introduction}' +
+    '\\includegraphics[width=1in]{fig.png}\\includegraphics{fig}\\bibliography{refs,other}');
+  assert.equal(rewritePaths(src, 'chapters', 'parts').count, 3, 'a folder move carries its contents');
+  assert.match(rewritePaths(src, 'fig.png', 'img/fig.png').text, /\{img\/fig\.png\}.*\{img\/fig\}/);
+  assert.match(rewritePaths(src, 'refs.bib', 'bib/refs.bib').text, /\\bibliography\{bib\/refs,other\}/);
+});
+
+test('search: literal, case-insensitive, one hit per line, capped', () => {
+  const files = [{ name: 'a.tex', text: 'Alpha beta\nnothing\nALPHA alpha' }, { name: 'b.tex', text: 'alpha' }];
+  assert.deepEqual(searchFiles(files, 'alpha').map(h => [h.file, h.line, h.col]),
+    [['a.tex', 1, 0], ['a.tex', 3, 0], ['b.tex', 1, 0]]);
+  assert.equal(searchFiles(files, 'a.p').length, 0, 'not a regex');
+  assert.equal(searchFiles(files, 'alpha', 2).length, 2);
+  assert.equal(searchFiles(files, '').length, 0);
+});
+
+import { wordStats } from '../server.js';
+
+test('words: counted in compile order across \\input, split at the top heading level', () => {
+  const s = wordStats([
+    { name: 'main.tex', text: '\\documentclass{book}\npreamble words here\n\\begin{document}\n' +
+      'Opening line.\n\\chapter{One}\none two three % not this\n\\input{ch/two}\n\\end{document}' },
+    { name: 'ch/two.tex', text: '\\chapter{Two}\nfour five $x+y$ six\n\\section{Sub}\nseven' },
+  ], 'main.tex');
+  assert.equal(s.level, 'chapter');
+  assert.deepEqual(s.parts.map(p => [p.title, p.file, p.line, p.words]), [
+    ['(before the first heading)', 'main.tex', 1, 2],
+    ['One', 'main.tex', 5, 3],
+    ['Two', 'ch/two.tex', 1, 4],
+  ]);
+  assert.equal(s.total, 9);
+});
+
+/* ── Claude Code transcripts ─────────────────────────────────── */
+import { parseTranscript } from '../server.js';
+
+test('transcript: only the conversation survives, with wrappers stripped', () => {
+  const line = (o) => JSON.stringify(o);
+  const user = (content, extra = {}) => line({ type: 'user', message: { role: 'user', content }, ...extra });
+  const bot = (content) => line({ type: 'assistant', message: { role: 'assistant', content } });
+  const t = parseTranscript([
+    line({ type: 'custom-title', customTitle: 'New session' }),
+    line({ type: 'custom-title', customTitle: 'Intro pass' }),
+    '{"type":"api-request","params":{}}', 'not json',
+    user('RULES\n\n--- DOCUMENT ---\ndoc\n\n--- REQUEST ---\nTighten the intro'),
+    bot([{ type: 'tool_use', name: 'Read', input: {} }]),
+    user([{ type: 'tool_result', content: 'x' }]),
+    bot([{ type: 'text', text: 'First.' }]), bot([{ type: 'text', text: 'Second.' }]),
+    user('subagent', { isSidechain: true }), user('<local-command-stdout>x</local-command-stdout>'),
+    user('<command-message>init</command-message>\n<command-name>/init</command-name>'),
+  ].join('\n'));
+  assert.equal(t.title, 'Intro pass');
+  assert.deepEqual(t.turns.map(x => [x.role, x.text]), [
+    ['user', 'Tighten the intro'], ['assistant', 'First.\n\nSecond.'], ['user', '/init']]);
+});

@@ -436,7 +436,8 @@ straight runs — consistent with the instrument face.
   132px on focus-within and its wrapper border goes cyan.
 
 ### Navigation
-- **Sidebar tabs:** uppercase 13px at 600 weight, dim ink, with a 1.5px transparent
+- **Sidebar tabs:** mixed-case 13px at 600 weight, dim ink — the one chrome label
+  not set uppercase, because four tracked uppercase labels do not fit 216px — with a 1.5px transparent
   bottom edge. Active raises the label to cyan and lights the bottom edge cyan.
 - **File tabs:** 13px chrome on Panel Raised with graticule separators and a 1.5px
   transparent top edge. Active drops the tab's ground to Panel Ground (making it

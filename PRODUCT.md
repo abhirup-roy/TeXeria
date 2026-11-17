@@ -63,6 +63,16 @@ Confirmed functionality, all of which the redesign must preserve:
   click-to-jump rows attributed to the file they occurred in.
 - Claude: streaming chat over the whole project with session continuity, ⌘K
   edit-with-preview on a selection, Fix button on compile errors.
+- Project-wide search; rename, move and delete from the file tree with
+  references rewritten; label rename across files; hover cards for citations
+  and references; reference lints; spelling suggestions.
+- Comments anchored to quoted text, stored beside the source in
+  `.aether-comments.json`, never in it; added from the editor or the PDF, shown
+  as PDF margin markers, synced live across windows, and addressable one by one
+  through the ⌘K review.
+- PDF: working hyperref links with a back stack, link previews, bookmarks,
+  page jump, dark pages, follow-cursor.
+- Whole-document word count by chapter, with a target.
 - Version history per project (git in its own `--git-dir`), with diffs and
   restore. Optimistic concurrency: a stale write is refused, never silently
   applied.
@@ -75,7 +85,8 @@ Technical constraints, binding:
 - Claude runs with `--disallowed-tools '*'`. Document text reaches the model as
   context, so the assistant has no tools at all and can only return text. The
   author reviews every edit before it touches the buffer. This is a deliberate
-  prompt-injection boundary, not an oversight.
+  prompt-injection boundary, not an oversight. Agent mode is the one opt-in
+  exception: file tools only, never a shell or network, snapshotted every turn.
 - `node --test tests/` must keep passing. UI tests address elements by id.
 
 ## Brand Commitments
