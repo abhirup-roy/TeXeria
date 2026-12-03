@@ -1,18 +1,21 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="glass">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aether</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/vendor/codemirror.css">
 <link rel="stylesheet" href="/vendor/show-hint.css">
 <link rel="stylesheet" href="/vendor/dialog.css">
+<link rel="stylesheet" href="/vendor/foldgutter.css">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<canvas id="ambient" aria-hidden="true"></canvas>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <symbol id="i-mark" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1M12.1 8h2.1"/></symbol>
   <symbol id="i-panel" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M6.4 3v10"/></symbol>
   <symbol id="i-root" viewBox="0 0 16 16"><path d="M2.6 7.2 8 2.8l5.4 4.4"/><path d="M4 8.4v4.8h8V8.4"/><path d="M6.7 13.2V9.9h2.6v3.3"/></symbol>
   <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" stroke="none"/></symbol>
@@ -33,14 +36,21 @@
   <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.4V2.6M4.9 5.7 8 2.6l3.1 3.1"/><path d="M2.8 11.6v1.8h10.4v-1.8"/></symbol>
   <symbol id="i-dots" viewBox="0 0 16 16"><path d="M3.6 8h.1M8 8h.1M12.4 8h.1" stroke-width="2.4"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 16 16"><path d="M2.6 5.5V3.4a.8.8 0 0 1 .8-.8h2.1M10.5 2.6h2.1a.8.8 0 0 1 .8.8v2.1M13.4 10.5v2.1a.8.8 0 0 1-.8.8h-2.1M5.5 13.4H3.4a.8.8 0 0 1-.8-.8v-2.1"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M6.7 2.1h2.6l.4 1.5c.4.1.8.3 1.2.6l1.4-.6 1.3 2.2-1.1 1c.1.4.1.8.1 1.2s0 .8-.1 1.2l1.1 1-1.3 2.2-1.4-.6c-.4.3-.8.5-1.2.6l-.4 1.5H6.7l-.4-1.5c-.4-.1-.8-.3-1.2-.6l-1.4.6-1.3-2.2 1.1-1c-.1-.4-.1-.8-.1-1.2s0-.8.1-1.2l-1.1-1 1.3-2.2 1.4.6c.4-.3.8-.5 1.2-.6z"/></symbol>
+  <symbol id="i-spread" viewBox="0 0 16 16"><rect x="1.8" y="3" width="5.4" height="10" rx="1"/><rect x="8.8" y="3" width="5.4" height="10" rx="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.6 10.6 13.6 13.6"/></symbol>
+  <symbol id="i-chevrons" viewBox="0 0 16 16"><path d="M5.2 6.2 8 3.4l2.8 2.8M5.2 9.8 8 12.6l2.8-2.8"/></symbol>
 </defs></svg>
 
 <header class="strip">
   <div class="ident">
     <button class="btn icon bare" id="toggleFiles" aria-label="Toggle files and history" title="Files &amp; history (⌘B)">
       <svg class="ico"><use href="#i-panel"/></svg></button>
-    <svg class="ico mark" aria-hidden="true"><use href="#i-mark"/></svg>
-    <b>Aether</b>
+    <a class="brand-home" href="/" title="Aether home">
+      <img class="brand-badge" src="/logo.svg" alt="" width="26" height="26" aria-hidden="true">
+      <b>Aether</b>
+    </a>
     <span class="sep" aria-hidden="true">/</span>
     <button class="proj" id="project" title="Switch project">—</button>
     <span class="sep" aria-hidden="true">/</span>
@@ -51,27 +61,33 @@
 
   <dl class="annun" aria-label="Document status">
     <div class="tile" id="tBuild"><dt>Build</dt><dd id="vBuild">—</dd></div>
-    <div class="tile" id="tPage"><dt>Pg</dt><dd id="vPage">—</dd></div>
-    <div class="tile" id="tErr"><dt>Err</dt><dd id="vErr">—</dd></div>
-    <div class="tile" id="tWords"><dt>Wrd</dt><dd id="vWords">0</dd></div>
+    <div class="tile tile-aux" id="tPage"><dt>Pg</dt><dd id="vPage">—</dd></div>
+    <div class="tile tile-interactive" id="tErr" role="button" tabindex="0" title="Show compile problems"><dt>Err</dt><dd id="vErr">—</dd></div>
+    <div class="tile tile-aux" id="tWords"><dt>Wrd</dt><dd id="vWords">0</dd></div>
   </dl>
 
   <div class="ctrls">
-    <label class="btn" id="autoWrap" title="Recompile 2.5s after you stop typing">
-      <input type="checkbox" id="auto" style="accent-color:var(--live);margin:0 4px 0 0">Auto</label>
-    <span class="selwrap">
-      <select id="engine" class="sel" aria-label="TeX engine">
-        <option value="pdflatex">pdfLaTeX</option>
-        <option value="xelatex">XeLaTeX</option>
-      </select>
-      <svg class="ico"><use href="#i-caret"/></svg>
-    </span>
-    <button class="btn icon" id="setRoot" aria-label="Make this the root document" title="Compile this file instead">
-      <svg class="ico"><use href="#i-root"/></svg></button>
-    <button class="btn icon" id="theme" aria-label="Toggle light and dark" title="Toggle theme">
+    <button class="btn icon bare" id="toggleFocus" aria-label="Toggle focus mode" title="Focus mode (⌘⇧.)" aria-pressed="false">
+      <svg class="ico"><use href="#i-focus"/></svg></button>
+    <button class="btn bare btn-labeled" id="toggleAi" aria-label="Toggle assistant" title="Assistant">
+      <svg class="ico"><use href="#i-ai"/></svg><span>Assistant</span></button>
+    <span class="vdiv" aria-hidden="true"></span>
+    <button class="btn icon bare" id="theme" aria-label="Switch theme" title="Switch theme (Liquid Glass / Dark / Light)">
       <svg class="ico"><use href="#i-theme"/></svg></button>
-    <button class="btn icon" id="toggleAi" aria-label="Toggle assistant" title="Assistant">
-      <svg class="ico"><use href="#i-ai"/></svg></button>
+    <button class="btn bare btn-labeled" id="openPrefs" aria-label="Settings" title="Settings (⌘⇧,)">
+      <svg class="ico"><use href="#i-gear"/></svg><span>Settings</span></button>
+    <button class="btn icon bare" id="setRoot" hidden aria-label="Make this the root document" title="Compile this file instead">
+      <svg class="ico"><use href="#i-root"/></svg></button>
+    <span class="vdiv" aria-hidden="true"></span>
+    <label class="btn auto-pill" id="autoWrap" title="Recompile 2.5s after you stop typing">
+      <input type="checkbox" id="auto"><span class="switch-dot" aria-hidden="true"></span>Auto</label>
+    <button class="btn dropdown-btn" id="engineBtn" type="button" aria-haspopup="menu" aria-label="TeX engine" title="Choose TeX engine">
+      <span id="engineLabel">pdfLaTeX</span><svg class="ico chev"><use href="#i-caret"/></svg></button>
+    <select id="engine" class="sel" hidden aria-label="TeX engine">
+      <option value="pdflatex">pdfLaTeX</option>
+      <option value="xelatex">XeLaTeX</option>
+      <option value="lualatex">LuaLaTeX</option>
+    </select>
     <span class="viewswap" role="group" aria-label="Visible pane">
       <button class="btn" id="viewSource" aria-pressed="true">Source</button>
       <button class="btn" id="viewPdf" aria-pressed="false">PDF</button>
@@ -82,37 +98,77 @@
 
 <main class="grid with-files" id="grid">
   <aside class="pane side" id="side" aria-label="Files and history">
+    <div class="grip" id="sideGrip" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" tabindex="0"></div>
     <div class="side-tabs">
       <button class="side-tab on" data-tab="files">Files</button>
       <button class="side-tab" data-tab="outline">Outline</button>
       <button class="side-tab" data-tab="history">History</button>
       <button class="side-tab" data-tab="notes">Notes<span class="count" id="notesCount"></span></button>
     </div>
-    <div class="side-search" id="searchWrap">
-      <input id="projSearch" placeholder="Search project  ⌘⇧F" spellcheck="false" autocomplete="off" aria-label="Search all files">
-      <span id="projSearchCount" aria-live="polite"></span>
-      <button class="btn icon bare" id="newFolderFile" aria-label="New file" title="New file or folder">
+    <div class="side-bar" id="searchWrap">
+      <div class="side-search">
+        <svg class="ico search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="projSearch" placeholder="Search…  ⌘⇧F" spellcheck="false" autocomplete="off" aria-label="Search all files">
+        <span id="projSearchCount" aria-live="polite"></span>
+      </div>
+      <button class="btn icon" id="newFolderFile" aria-label="New file" title="New file or folder">
         <svg class="ico"><use href="#i-plus"/></svg></button>
-      <button class="btn icon bare" id="uploadBtn" aria-label="Upload files" title="Upload files (or drop them on the file list)">
+      <button class="btn icon" id="uploadBtn" aria-label="Upload files" title="Upload files (or drop them on the file list)">
         <svg class="ico"><use href="#i-upload"/></svg></button>
       <input type="file" id="uploadInput" multiple hidden>
+    </div>
+    <div class="search-opts" id="searchOpts" hidden>
+      <button class="btn bare tog" id="psCase" aria-pressed="false" title="Match case">Aa</button>
+      <button class="btn bare tog" id="psWord" aria-pressed="false" title="Whole word">W</button>
+      <button class="btn bare tog" id="psRegex" aria-pressed="false" title="Regular expression">.*</button>
+      <span id="projSearchSum" aria-live="polite"></span>
     </div>
     <div class="side-body" id="searchResults" hidden aria-label="Search results"></div>
     <div class="side-body" id="tree" role="tree" aria-label="Project files"></div>
     <div class="side-body" id="outline" hidden></div>
     <div class="side-body" id="history" hidden></div>
     <div class="side-body" id="notes" hidden aria-label="Comments"></div>
-    <div class="side-foot" role="toolbar" aria-label="Project">
-      <button class="btn bare" id="projOpen" title="Open a project folder">Open…</button>
-      <button class="btn bare" id="projNew" title="Create a new project">New…</button>
-      <button class="btn bare" id="projUpload" title="Upload files into this project">Upload</button>
-      <button class="btn bare" id="projReveal" title="Show this project in Finder / Explorer">Reveal</button>
+    <div class="projbar-wrap">
+      <button class="projbar" id="projBar" aria-haspopup="menu" aria-label="Project: switch, create, upload or reveal">
+        <span class="projbar-badge" aria-hidden="true"><svg class="ico"><use href="#i-folder"/></svg></span>
+        <span class="projbar-text"><b id="projBarName">—</b><span id="projBarPath"></span></span>
+        <svg class="ico chevrons" aria-hidden="true"><use href="#i-chevrons"/></svg>
+      </button>
     </div>
   </aside>
 
   <section class="pane editor">
     <div class="tabs" id="files" role="tablist" aria-label="Open files"></div>
+    <div class="findbar" id="findbar" hidden role="search" aria-label="Find in this file">
+      <div class="findrow">
+        <button class="btn icon bare" id="findMore" aria-label="Show replace" aria-expanded="false" title="Replace (⌘⌥F)">
+          <svg class="ico"><use href="#i-caret"/></svg></button>
+        <input id="findInput" placeholder="Find in this file" spellcheck="false" autocomplete="off" aria-label="Find">
+        <span id="findCount" aria-live="polite"></span>
+        <button class="btn bare tog" id="findCase" aria-pressed="false" title="Match case">Aa</button>
+        <button class="btn bare tog" id="findWord" aria-pressed="false" title="Whole word">W</button>
+        <button class="btn bare tog" id="findRegex" aria-pressed="false" title="Regular expression">.*</button>
+        <button class="btn icon bare" id="findPrev" aria-label="Previous match" title="Previous (⇧↵)"><svg class="ico"><use href="#i-up"/></svg></button>
+        <button class="btn icon bare" id="findNext" aria-label="Next match" title="Next (↵)"><svg class="ico"><use href="#i-down"/></svg></button>
+        <button class="btn icon bare" id="findClose" aria-label="Close find" title="Close (Esc)"><svg class="ico"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="findrow" id="replaceRow" hidden>
+        <input id="replaceInput" placeholder="Replace with" spellcheck="false" autocomplete="off" aria-label="Replace with">
+        <button class="btn" id="replaceOne" title="Replace this match (↵)">Replace</button>
+        <button class="btn" id="replaceAll" title="Replace every match (⌘↵)">All</button>
+      </div>
+    </div>
     <textarea id="code" aria-label="LaTeX source"></textarea>
+    <div class="asset-view" id="assetView" hidden aria-label="Asset preview">
+      <div class="asset-bar">
+        <b id="assetName"></b>
+        <span class="asset-meta" id="assetMeta"></span>
+        <span class="grow"></span>
+        <button class="btn" type="button" id="assetInsert">Insert \includegraphics</button>
+        <button class="btn go" type="button" id="assetClose">Back to editor</button>
+      </div>
+      <div class="asset-stage" id="assetStage"></div>
+    </div>
     <div class="kbar" id="kbar" hidden role="dialog" aria-label="Edit with Claude">
       <form class="kform" id="kform">
         <svg class="ico kmark" aria-hidden="true"><use href="#i-ai"/></svg>
@@ -130,7 +186,7 @@
       <span class="grow"></span>
       <span id="spellState"></span>
       <b id="words">0 words</b>
-      <span class="keys"><kbd>⌘F</kbd> find · <kbd>⌥W</kbd> close · <kbd>⌘K</kbd> ask · <kbd>⌘⌥M</kbd> comment · <kbd>⌘⇧↵</kbd> locate</span>
+      <span class="keys"><kbd>⌘P</kbd> go to · <kbd>⌘F</kbd> find · <kbd>⌥W</kbd> close · <kbd>⌘K</kbd> ask · <kbd>⌘⌥M</kbd> comment · <kbd>⌘⇧↵</kbd> locate</span>
     </div>
   </section>
 
@@ -140,12 +196,17 @@
 
   <section class="pane preview">
     <div class="pdfbar">
-      <button class="btn icon bare" id="zoomOut" aria-label="Zoom out"><svg class="ico"><use href="#i-minus"/></svg></button>
-      <span class="zoom" id="zoomLabel">100%</span>
-      <button class="btn icon bare" id="zoomIn" aria-label="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button>
-      <button class="btn icon bare" id="zoomFit" aria-label="Fit width"><svg class="ico"><use href="#i-fit"/></svg></button>
+      <span class="seg-group" role="group" aria-label="Zoom">
+        <button class="btn icon bare" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg class="ico"><use href="#i-minus"/></svg></button>
+        <span class="zoom" id="zoomLabel">100%</span>
+        <button class="btn icon bare" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button>
+      </span>
+      <span class="vdiv" aria-hidden="true"></span>
+      <button class="btn icon bare" id="zoomFit" aria-label="Fit width" title="Fit width"><svg class="ico"><use href="#i-fit"/></svg></button>
+      <button class="btn icon bare" id="pdfSpread" aria-label="Toggle two-page spread" title="Two-page spread" aria-pressed="false"><svg class="ico"><use href="#i-spread"/></svg></button>
       <button class="btn icon bare" id="pdfTocBtn" aria-label="Contents" title="Contents" aria-expanded="false"><svg class="ico"><use href="#i-list"/></svg></button>
       <button class="btn icon bare" id="pdfBack" aria-label="Back to where you were" title="Back (⌥←)" hidden><svg class="ico"><use href="#i-back"/></svg></button>
+      <span class="vdiv" aria-hidden="true"></span>
       <span class="pdffind">
         <input id="pdfFind" placeholder="Find in PDF" spellcheck="false" autocomplete="off" aria-label="Find in PDF">
         <span id="pdfFindCount" aria-live="polite"></span>
@@ -157,30 +218,59 @@
       <button class="btn icon bare" id="pdfOpts" aria-label="PDF view options" title="View options"><svg class="ico"><use href="#i-dots"/></svg></button>
       <a class="btn icon bare" id="download" download aria-label="Download PDF"><svg class="ico"><use href="#i-save"/></svg></a>
     </div>
+    <div class="build-progress" id="buildProgress" aria-hidden="true"></div>
     <nav class="pdftoc" id="pdfToc" hidden aria-label="Document contents"></nav>
     <div class="pdfview" id="pdfview">
-      <div class="empty" id="empty"><svg class="ico"><use href="#i-doc"/></svg>Compile to see your document</div>
+      <div class="empty" id="empty">
+        <div class="empty-icon"><svg class="ico"><use href="#i-doc"/></svg></div>
+        <div class="empty-title">Preview ready when you are</div>
+        <p class="empty-sub">Press <kbd>⌘S</kbd> or click below to typeset your document.</p>
+        <button class="btn go" id="emptyCompile" type="button">Compile Document <kbd>⌘S</kbd></button>
+      </div>
     </div>
   </section>
 
   <aside class="pane ai" id="ai" hidden aria-label="Assistant">
+    <div class="grip" id="aiGrip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant" tabindex="0"></div>
     <div class="ai-head">Assistant
       <span class="ctx" id="ctxReadout" title="What was sent on the last message"></span>
       <button class="btn bare" id="chatHistory" title="Continue a Claude Code conversation from this folder">History</button>
-      <button class="btn bare" id="clearChat">Clear</button></div>
-    <div class="chat" id="chat" role="log" aria-live="polite"></div>
-    <div class="slash" id="slash" role="listbox" aria-label="Commands" hidden></div>
-    <div class="ai-opts">
-      <label>Model
-        <select id="aiModel" aria-label="Model">
-          <option value="">default</option><option>fable</option><option>opus</option><option>sonnet</option><option>haiku</option>
-        </select></label>
-      <label title="Let Claude read and edit the project's files itself. Each turn is snapshotted to History first.">
-        <input type="checkbox" id="aiAgent"> Agent</label>
+      <button class="btn bare" id="clearChat" title="Start a new conversation">New chat</button></div>
+    <div class="chat-wrap">
+      <div class="chat" id="chat" role="log" aria-live="polite"></div>
+      <button class="btn jump-bottom" id="chatJump" type="button" hidden aria-label="Jump to latest message">↓ Latest</button>
     </div>
+    <div class="slash" id="slash" role="listbox" aria-label="Commands and files" hidden></div>
     <form class="ask" id="ask">
-      <textarea id="prompt" rows="2" placeholder="Ask about the document…  ( / for commands, ↵ send)" aria-label="Ask Claude"></textarea>
-      <button class="btn go" type="submit" id="askSend">Send</button>
+      <div class="composer">
+        <div class="ctx-chips" id="ctxChips" hidden>
+          <div class="selchip" id="selChip" hidden></div>
+        </div>
+        <textarea id="prompt" rows="1" placeholder="Ask about the document…   @file · /commands" aria-label="Ask the assistant"></textarea>
+        <div class="composer-bar">
+          <span class="selwrap">
+            <select id="aiProvider" class="sel" aria-label="Assistant CLI">
+              <option value="claude">Claude</option><option value="codex">Codex</option><option value="antigravity">Antigravity</option>
+            </select><svg class="ico"><use href="#i-caret"/></svg></span>
+          <span class="selwrap" id="aiModelWrap">
+            <select id="aiModel" class="sel" aria-label="Model">
+              <option value="">default</option><option>fable</option><option>opus</option><option>sonnet</option><option>haiku</option>
+            </select><svg class="ico"><use href="#i-caret"/></svg></span>
+          <span class="selwrap" id="aiEffortWrap" hidden>
+            <select id="aiEffort" class="sel" aria-label="Reasoning effort" title="Reasoning effort">
+              <option value="">effort: auto</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+              <option value="xhigh">xhigh</option>
+              <option value="max">max</option>
+            </select><svg class="ico"><use href="#i-caret"/></svg></span>
+          <label class="btn auto-pill" id="agentWrap" title="Let the assistant read and edit the project's files itself. Each turn is snapshotted to History first. Claude and Antigravity get file tools only (no shell or network); Codex gets a sandboxed shell that can write inside the project, with no network.">
+            <input type="checkbox" id="aiAgent"><span class="switch-dot" aria-hidden="true"></span>Agent</label>
+          <span class="grow"></span>
+          <button class="btn go" type="submit" id="askSend">Send <kbd>↵</kbd></button>
+        </div>
+      </div>
     </form>
   </aside>
 </main>
@@ -191,6 +281,7 @@
     <pre class="diff-view" id="revDiff"></pre>
     <div class="row"><span class="hint" id="revHint"></span>
       <span class="btns"><button class="btn" id="revCancel">Close</button>
+      <button class="btn" id="revLatexdiff" title="Compile a redline PDF comparing this revision to the current document">Compare PDF (latexdiff)</button>
       <button class="btn go" id="revRestore">Restore this version</button></span></div>
   </div>
 </div>
@@ -218,6 +309,203 @@
   </div>
 </div>
 
+<div class="modal" id="palette" hidden role="dialog" aria-modal="true" aria-label="Go to a file, command, section or label">
+  <div class="card palette">
+    <input id="palInput" placeholder="File name   ·   > command   ·   @ section or label" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="palList" aria-label="Go to">
+    <div class="plist" id="palList" role="listbox" aria-label="Matches"></div>
+  </div>
+</div>
+
+<div class="modal" id="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <form class="card" id="dlgForm">
+    <h2 id="dlgTitle">Confirm</h2>
+    <p id="dlgMsg" hidden></p>
+    <input id="dlgInput" hidden autocomplete="off" spellcheck="false">
+    <div class="row"><span class="hint" id="dlgHint"></span>
+      <span class="btns"><button class="btn" type="button" id="dlgCancel">Cancel</button>
+      <button class="btn go" type="submit" id="dlgOk">OK</button></span></div>
+  </form>
+</div>
+
+<div class="modal" id="prefs" hidden role="dialog" aria-modal="true" aria-labelledby="prefsTitle">
+  <div class="card prefs-card">
+    <div class="row"><h2 id="prefsTitle">Preferences</h2>
+      <button class="btn icon bare" id="prefsClose" aria-label="Close preferences"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="prefs-grid">
+      <div class="pref-row">
+        <div><b>Appearance</b><span>Obsidian dark or warm archival paper</span></div>
+        <select id="prefTheme" class="sel" aria-label="Theme">
+          <option value="glass">Liquid Glass</option>
+          <option value="dark">Obsidian Dark</option>
+          <option value="light">Archival Paper</option>
+        </select>
+      </div>
+      <div class="pref-row">
+        <div><b>Editor font size</b><span>Source code and prose size</span></div>
+        <select id="prefFontSize" class="sel" aria-label="Editor font size">
+          <option value="13">13 px</option>
+          <option value="14">14 px</option>
+          <option value="14.5">14.5 px (Default)</option>
+          <option value="15.5">15.5 px</option>
+          <option value="17">17 px</option>
+        </select>
+      </div>
+      <div class="pref-row">
+        <div><b>Line spacing</b><span>Vertical rhythm for long writing sessions</span></div>
+        <select id="prefLineHeight" class="sel" aria-label="Editor line spacing">
+          <option value="1.55">Compact (1.55)</option>
+          <option value="1.78">Editorial (1.78)</option>
+          <option value="2">Relaxed (2.0)</option>
+        </select>
+      </div>
+      <div class="pref-row">
+        <div><b>TeX engine</b><span>Remembered per project</span></div>
+        <select id="prefEngine" class="sel" aria-label="Default TeX engine">
+          <option value="pdflatex">pdfLaTeX</option>
+          <option value="xelatex">XeLaTeX</option>
+          <option value="lualatex">LuaLaTeX</option>
+        </select>
+      </div>
+      <div class="pref-row">
+        <div><b>PDF spread layout</b><span>Side-by-side pages for checking breaks</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefSpread"><span class="switch-dot" aria-hidden="true"></span>Two-page</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Dark PDF pages</b><span>Invert paper luminance in dark mode</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefInvert"><span class="switch-dot" aria-hidden="true"></span>Dark pages</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Ambient motion</b><span>Reactive floating dots and glass highlights</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefAmbient"><span class="switch-dot" aria-hidden="true"></span>Ambient</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Draft compile mode</b><span>Fast layout passes (skips image decoding)</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefDraft"><span class="switch-dot" aria-hidden="true"></span>Draft</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Live math preview</b><span>Typeset display equations below the cursor as you type</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefLiveMath"><span class="switch-dot" aria-hidden="true"></span>Live math</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Vim keymap</b><span>Normal/Insert modal navigation in the editor</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="prefVim"><span class="switch-dot" aria-hidden="true"></span>Vim</label>
+      </div>
+      <div class="pref-row">
+        <div><b>Page limit target</b><span>Optional page budget for papers &amp; submissions</span></div>
+        <input id="prefPageTarget" class="sel" type="number" min="0" max="999" placeholder="None" style="width:88px" aria-label="Page limit target">
+      </div>
+      <div class="pref-row">
+        <div><b>Shell-escape</b><span>Allow packages like minted (project only)</span></div>
+        <button class="btn" type="button" id="prefShell">Off</button>
+      </div>
+    </div>
+    <div class="row"><span class="hint">Press <kbd>⌘/</kbd> anytime for keyboard shortcuts</span>
+      <span class="btns"><button class="btn go" id="prefsDone">Done</button></span></div>
+  </div>
+</div>
+
+<div class="modal" id="shortcuts" hidden role="dialog" aria-modal="true" aria-labelledby="scTitle">
+  <div class="card sc-card">
+    <div class="row"><h2 id="scTitle">Keyboard Shortcuts</h2>
+      <button class="btn icon bare" id="scClose" aria-label="Close shortcuts"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="sc-cols">
+      <div class="sc-group">
+        <h3>Navigation &amp; View</h3>
+        <div class="sc-row"><span>Command palette / Go to file</span><kbd>⌘P</kbd></div>
+        <div class="sc-row"><span>Run command</span><kbd>⌘⇧P</kbd></div>
+        <div class="sc-row"><span>Toggle sidebar</span><kbd>⌘B</kbd></div>
+        <div class="sc-row"><span>Toggle Focus Mode</span><kbd>⌘⇧.</kbd></div>
+        <div class="sc-row"><span>Settings / Preferences</span><kbd>⌘⇧,</kbd></div>
+        <div class="sc-row"><span>Close current tab</span><kbd>⌥W</kbd></div>
+      </div>
+      <div class="sc-group">
+        <h3>Writing &amp; Search</h3>
+        <div class="sc-row"><span>Find in file</span><kbd>⌘F</kbd></div>
+        <div class="sc-row"><span>Find &amp; replace</span><kbd>⌘⌥F</kbd></div>
+        <div class="sc-row"><span>Search whole project</span><kbd>⌘⇧F</kbd></div>
+        <div class="sc-row"><span>Go to line</span><kbd>⌘L</kbd></div>
+        <div class="sc-row"><span>Fold section / env</span><kbd>⌘⌥[</kbd></div>
+        <div class="sc-row"><span>Select next occurrence</span><kbd>⌘D</kbd></div>
+        <div class="sc-row"><span>Go to definition</span><kbd>⌘-click</kbd></div>
+        <div class="sc-row"><span>Format document</span><kbd>⌘⇧I</kbd></div>
+        <div class="sc-row"><span>Add citation (DOI / arXiv)</span><kbd>⌘⇧B</kbd></div>
+      </div>
+      <div class="sc-group">
+        <h3>Compile, PDF &amp; AI</h3>
+        <div class="sc-row"><span>Save &amp; Compile</span><kbd>⌘S</kbd></div>
+        <div class="sc-row"><span>Locate cursor in PDF</span><kbd>⌘⇧↵</kbd></div>
+        <div class="sc-row"><span>Edit selection with AI</span><kbd>⌘K</kbd></div>
+        <div class="sc-row"><span>Add margin comment</span><kbd>⌘⌥M</kbd></div>
+        <div class="sc-row"><span>PDF link back</span><kbd>⌥←</kbd></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="bibModal" hidden role="dialog" aria-modal="true" aria-labelledby="bibTitle">
+  <div class="card wide">
+    <div class="row"><h2 id="bibTitle">Citations &amp; Bibliography</h2>
+      <button class="btn icon bare" id="bibClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <form class="bib-form" id="bibForm">
+      <input id="bibQuery" placeholder="Paste DOI (10.1145/…), arXiv ID (2401.12345), URL, or paper title…" autocomplete="off" spellcheck="false" aria-label="DOI, arXiv ID, or title">
+      <button class="btn go" type="submit" id="bibResolveBtn">Add &amp; Cite</button>
+    </form>
+    <div class="row">
+      <span class="hint" id="bibHint">Resolves via Crossref / arXiv, deduplicates, and inserts \cite{key}.</span>
+      <span class="btns">
+        <button class="btn" type="button" id="bibZoteroBtn">Sync Zotero…</button>
+        <button class="btn" type="button" id="bibAuditBtn">Audit Citations</button>
+      </span>
+    </div>
+    <div class="bib-results" id="bibResults"></div>
+  </div>
+</div>
+
+<div class="modal" id="exportModal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+  <div class="card">
+    <div class="row"><h2 id="exportTitle">Export Submission Bundle (arXiv / Camera-Ready)</h2>
+      <button class="btn icon bare" id="exportClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="prefs-grid">
+      <div class="pref-row"><div><b>Strip TeX comments</b><span>Removes % comments outside verbatim blocks</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="expStrip" checked><span class="switch-dot" aria-hidden="true"></span>Strip</label></div>
+      <div class="pref-row"><div><b>Prune uncited .bib entries</b><span>Keep only cited references (includes .bbl)</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="expPruneBib" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
+      <div class="pref-row"><div><b>Prune unused figures</b><span>Exclude images not referenced by \includegraphics</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="expPruneFig" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
+      <div class="pref-row"><div><b>Verify standalone compile</b><span>Test-compile staged bundle before zipping</span></div>
+        <label class="btn auto-pill"><input type="checkbox" id="expVerify" checked><span class="switch-dot" aria-hidden="true"></span>Verify</label></div>
+    </div>
+    <div class="bib-results" id="exportResult"></div>
+    <div class="row"><span class="hint" id="exportHint">Produces a clean .zip ready for arXiv or journal upload.</span>
+      <span class="btns"><button class="btn" type="button" id="exportCancel">Close</button>
+      <button class="btn go" type="button" id="exportRun">Build Bundle</button></span></div>
+  </div>
+</div>
+
+<div class="modal" id="preflightModal" hidden role="dialog" aria-modal="true" aria-labelledby="preflightTitle">
+  <div class="card wide">
+    <div class="row"><h2 id="preflightTitle">Pre-Flight Academic Check</h2>
+      <button class="btn icon bare" id="preflightClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="bib-results" id="preflightList"></div>
+    <div class="row"><span class="hint" id="preflightHint">Checks TODOs, notation consistency, undefined acronyms, unused floats &amp; figure resolution.</span>
+      <span class="btns"><button class="btn" type="button" id="preflightRefresh">Re-run</button>
+      <button class="btn go" type="button" id="preflightDone">Done</button></span></div>
+  </div>
+</div>
+
+<div class="modal" id="agentDiffModal" hidden role="dialog" aria-modal="true" aria-labelledby="agentDiffTitle">
+  <div class="card wide">
+    <div class="row"><h2 id="agentDiffTitle">Review Agent Changes</h2>
+      <button class="btn icon bare" id="agentDiffClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="bib-results" id="agentDiffList"></div>
+    <div class="row"><span class="hint" id="agentDiffHint">Inspect every file the agent modified and revert any file back to the pre-turn snapshot.</span>
+      <span class="btns"><button class="btn danger" type="button" id="agentRevertAll">Revert All</button>
+      <button class="btn go" type="button" id="agentKeepAll">Keep Changes</button></span></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="region" aria-live="polite" aria-label="Notifications"></div>
 <div class="menu" id="ctxMenu" hidden role="menu"></div>
 <div class="tip" id="tip" hidden role="tooltip"></div>
 <div class="peek" id="peek" hidden aria-hidden="true"></div>
@@ -226,13 +514,15 @@
 <script src="/vendor/stex.js"></script>
 <script src="/vendor/closebrackets.js"></script>
 <script src="/vendor/active-line.js"></script>
+<script src="/vendor/matchbrackets.js"></script>
+<script src="/vendor/foldcode.js"></script>
+<script src="/vendor/foldgutter.js"></script>
 <script src="/vendor/placeholder.js"></script>
 <script src="/vendor/show-hint.js"></script>
 <script src="/vendor/dialog.js"></script>
-<script src="/vendor/searchcursor.js"></script>
-<script src="/vendor/search.js"></script>
 <script src="/vendor/jump-to-line.js"></script>
 <script src="/vendor/pdf.js"></script>
+<script src="/vendor/katex/katex.min.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

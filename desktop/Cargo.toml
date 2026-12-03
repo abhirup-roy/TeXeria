@@ -2,6 +2,9 @@
 name = "aether-desktop"
 version = "0.1.0"
 edition = "2021"
+description = "Native desktop shell (tao + wry) for Aether, a local LaTeX editorial studio."
+license = "MIT"
+authors = ["Abhirup Roy"]
 
 [[bin]]
 name = "aether"
@@ -9,7 +12,11 @@ path = "src/main.rs"
 
 [dependencies]
 tao = "0.30"
-wry = "0.45"
+wry = { version = "0.45", features = ["devtools"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cocoa = "0.26"
+objc = "0.2"
 
 [profile.release]
 opt-level = "z"

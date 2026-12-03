@@ -1,9 +1,45 @@
+# Desktop builds (Rust + packaged apps)
+Aether.app/
+dist/
+desktop/target/
+*.dmg
+
+# Node
+node_modules/
+npm-debug.log*
+*.log
+
+# Sample workspace build & Aether runtime state
 workspace/.build/
 workspace/.aether-history/
-Aether.app/
-desktop/target/
-node_modules/
-.impeccable/review/
-.impeccable/hook.cache.json
 workspace/.aether-chat.json
+workspace/.aether-comments.json
+workspace/.aether-dict.txt
+workspace/.aether.json
+
+# Stray LaTeX build artifacts (if compiled outside .build/)
+workspace/*.aux
+workspace/*.bbl
+workspace/*.blg
+workspace/*.fdb_latexmk
+workspace/*.fls
+workspace/*.log
+workspace/*.out
+workspace/*.pdf
+workspace/*.synctex.gz
+workspace/*.toc
+
+# Local design / agent caches
+.impeccable/
+.stitch/
+
+# Environment & secrets
+.env
+.env.*
+
+# OS & editor files
 .DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db

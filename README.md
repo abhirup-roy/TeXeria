@@ -1,212 +1,325 @@
-# Aether
+<div align="center">
+  <img src="public/logo.svg" alt="Aether Logo" width="96" height="96" />
 
-A local LaTeX editor. Overleaf's workflow, your machine, your Claude subscription.
+  <h1>Aether</h1>
+
+  <p>
+    <strong>A local LaTeX editorial studio.</strong><br />
+    Overleaf's workflow, your machine, your AI CLI subscription — zero runtime dependencies.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/license-MIT-34D399?style=flat-square" alt="MIT License" />
+    <img src="https://img.shields.io/badge/node-%3E%3D24.2-34D399?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 24.2" />
+    <img src="https://img.shields.io/badge/runtime_deps-0-7C8CFF?style=flat-square" alt="Zero Runtime Dependencies" />
+    <img src="https://img.shields.io/badge/desktop-Rust_(tao_%2B_wry)-F5A623?style=flat-square&logo=rust&logoColor=white" alt="Rust Desktop Shell" />
+    <img src="https://img.shields.io/badge/TeX-pdfLaTeX_%7C_XeLaTeX_%7C_LuaLaTeX-18181B?style=flat-square&logo=latex&logoColor=white" alt="TeX Engines" />
+    <img src="https://img.shields.io/badge/AI_CLI-Claude_%7C_Codex_%7C_Antigravity-7C8CFF?style=flat-square" alt="AI Providers" />
+  </p>
+
+  <p>
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#ai-assistance--security-model">AI &amp; Security</a> ·
+    <a href="#native-desktop-app">Desktop App</a> ·
+    <a href="#keyboard-shortcuts">Shortcuts</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#testing">Testing</a>
+  </p>
+</div>
+
+---
+
+## Why Aether?
+
+Overleaf lives in someone else's cloud and gates AI behind a paid add-on. Local TeX installations have fast compilers, but rarely a cohesive modern writing environment. **Aether** bridges the gap as a calm, local-first editorial studio built around five engineering principles:
+
+1. **The document is the product.** Warm Obsidian dark mode, Archival Paper light mode, prose-first typography (`Archivo` + `JetBrains Mono`), and a Focus Mode (`⌘⇧.`) that gets chrome out of your way.
+2. **Zero runtime dependencies, zero build step.** A single-file Node.js backend (`node:http`), vanilla ES frontend, and vendored CodeMirror 5, `pdf.js`, and KaTeX. No `npm install`, no bundler, works completely offline.
+3. **Never lose work.** Optimistic concurrency via SHA-1 content hashes refuses stale overwrites; live filesystem watching coexists safely with external editors; an isolated `--git-dir` history snapshots every compile and AI edit without polluting your repo.
+4. **Local by default, review before it lands.** AI runs through your locally installed CLI (`claude`, `codex`, or `agy`) on your existing subscription — no API keys stored in the app. Inline `⌘K` proposals stream into a non-destructive widget and never mutate your buffer until you press `↵`.
+5. **One studio for theses and deadline papers.** Multi-file `\input`/`\include` navigation, DOI/arXiv citation resolution, `latexdiff` redlines, pre-flight academic linting, and camera-ready arXiv bundle export — all in one interface.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+| Requirement | Purpose |
+| --- | --- |
+| **Node.js `>= 24.2`** | Runs the zero-dependency server and built-in test runner (`node:test`, native `WebSocket`). |
+| **TeX distribution** (MacTeX / TeX Live) | Provides `latexmk`, `synctex`, and engines (`pdflatex`, `xelatex`, `lualatex`). Optional: `chktex` (style hints), `latexdiff` (redlines), `tex-fmt` (external formatter). |
+| **AI CLI** *(optional)* | [`claude`](https://docs.anthropic.com/en/docs/claude-code) (default), `codex`, or `agy` (Google Antigravity) on `$PATH`. |
+| **Rust toolchain** *(optional)* | Only required to build the native desktop shell (`./desktop/bundle.sh`), not to run it. |
+
+### Run in the Browser
 
 ```bash
-npm link                # once: puts `aether` on your PATH
-aether                  # → http://localhost:4711, opens your browser
-aether ~/thesis         # …with that folder open
-node --test tests/      # unit tests + real-browser UI tests
-./desktop/bundle.sh     # → Aether.app (macOS) or dist/ (Linux, Windows)
+# 1. Put the `aether` command on your PATH (one-time)
+npm link
+
+# 2. Launch Aether (starts on http://localhost:4711 and opens your browser)
+aether
+
+# 3. Or open a specific LaTeX project folder directly
+aether ~/Documents/thesis
 ```
 
-Requires: Node 18+, MacTeX/TeX Live (`latexmk`), and the `claude` CLI on `$PATH`.
-The desktop bundle additionally needs a Rust toolchain to build, but not to run.
+You can also run directly without linking:
 
-`node server.js` still works and takes the same folder argument. Running `aether` when
-a server is already up just points that one at the folder and opens it.
+```bash
+node server.js ~/Documents/thesis
+```
 
-`Aether.app` starts the server itself and closes it on quit. If a server is already
-running on 4711 it attaches to that one instead, and leaves it running when you quit —
-so an app window and a terminal session can coexist.
+> [!TIP]
+> **Single-instance handoff:** If Aether is already running on port `4711` (in a terminal or inside `Aether.app`), running `aether ~/other-paper` points the running instance to that folder and opens it instead of failing with `EADDRINUSE`.
+>
+> Visit `http://localhost:4711/` for the landing page, or `http://localhost:4711/studio` to jump straight into the editor.
 
-## What it does
+### Build the Native Desktop App
 
-**Projects**
-- Open any folder with `.tex` files in it — click the project name in the top left,
-  then type a path or **Browse…** for the system folder picker.
-  Recent projects are remembered in `~/.aether.json`.
-- Each project has a **root document**: the file that actually gets compiled, however
-  many files you split across. Auto-detected from `\documentclass`, overridable with
-  the `⌂` button, stored in the project's own `.aether.json`.
-- `\input{}` / `\include{}` work properly: compiling from a sub-file still builds the
-  root, errors are reported against the file they really occurred in, and clicking
-  one opens that file.
+```bash
+./desktop/bundle.sh
+# macOS          → ./Aether.app
+# Linux/Windows  → ./dist/ (binary + bundled server.js & public/)
+```
 
-**Not losing work**
-- Reads return a content hash and writes must quote it. If the file changed underneath
-  — another window, an external editor — the write is refused and you are offered both
-  versions rather than one silently winning. A snapshot is taken before any overwrite.
-- An external edit to the open file reloads it automatically when you have no unsaved
-  changes, and warns you when you do.
+---
 
-**History**
-- Every project gets a version history, stored in its own `--git-dir`
-  (`.aether-history/`). A project that is already a git repo keeps its own history
-  untouched, and no nested repository is created.
-- Snapshots are taken on every compile and on both sides of every AI edit.
-- The **History** tab lists revisions for the open file; click one for a colour-coded
-  diff and a restore button. Restoring snapshots first, so it too can be undone.
+## Features
 
-**Editing**
-- Spell-check as you type, ignoring commands, their braced arguments, math and
-  comments. Right-click a flagged word for up to five suggestions, or to add it to the
-  project dictionary.
-- Autocomplete as you type: `\begin{` completes environments *and writes the matching
-  `\end{}`*, `\ref{` offers every `\label{}` in the project, `\cite{` offers keys from any `.bib`
-  in the workspace, `\` offers ~100 common commands. `Ctrl+Space` forces it open.
-- The **Outline** tab jumps to any `\section`. Above it, the whole document's word count
-  as it compiles — every `\input` followed — broken down by chapter (or section), with an
-  optional target and a progress bar. Counts ignore preamble, comments, math and macros.
-- `⌘B` toggles the file tree. Subfolders work — `chapters/`, `figures/` and so on —
-  and creating `chapters/intro.tex` creates the folder. Right-click a file or folder to
-  rename or move it — every `\input`, `\include`, `\includegraphics` and
-  `\bibliography` that points at it is rewritten, and the root setting and comments
-  follow — or to delete a file, which can be undone from the status bar.
-- `⌘⇧F` searches every file in the project; click a hit to jump to it.
-- Hover a `\cite{}` key for its author, year and title; hover a `\ref{}` for the
-  heading or caption it points at. Right-click a `\label` or `\ref` to rename the label
-  across every file — you are shown how many places change before anything is written.
-- Paste an image straight into the editor — it uploads and inserts a full `figure` block.
-- The upload button beside the project search (or dropping files on the file list) adds
-  figures, `.bib` files and the like to the project.
-- `⌥W`, or the × on a tab, closes an open file.
-- `⌘F` find, `⌘⌥F` replace, `⌘G` next, `⌘L` go to line. With the preview focused,
-  `⌘F` searches the PDF instead — the index comes from the text content, so a hit on
-  page 90 is found without rendering the 89 pages before it.
-- `Enter` inside a list writes the next `\item`; on an empty one it ends the list.
-- Autosave at 1.2s idle.
+### Editorial Workspace & Multi-File Projects
 
-**Comments**
-- Select text and press `⌘⌥M` (or right-click → *Comment on selection*). The text is
-  highlighted, hovering it shows the comment, and the **Notes** tab lists every open
-  comment in the project with resolve and delete.
-- Comments live in `.aether-comments.json`, never in the source, so they cannot change
-  what compiles. Each is anchored by the text it quotes and re-found near its last
-  line, so editing around it — or above it — does not detach it. If the quoted text
-  itself is rewritten, the comment stays listed and is marked *text changed*.
-- Select text in the PDF and press `⌘⌥M` (or right-click) to comment from there:
-  SyncTeX finds the source, the selection is matched to the source text — through
-  hyphenation, ligatures and macros like `~\ref{}` — and the usual comment box opens
-  beside it. Every open comment shows as a marker in the PDF's margin; click it to go
-  to the source.
-- **Address with Claude**, on one comment or all of them: each becomes a `⌘K` request
-  over the lines it sits on, shown as a proposal like any other. `↵` accepts and
-  resolves it, `Esc` skips to the next, `⇧Esc` stops.
-- Comments added, resolved or deleted in one window show up in every other open window.
+- **Any folder is a project.** Open any directory with `.tex` files via the project switcher or native folder picker. Recent projects are tracked in `~/.aether.json`.
+- **Root document awareness.** Automatically detects the root document from `\documentclass` (overridable via the `⌂` button and stored in `.aether.json`). Compiling from any sub-file builds the root, attributes errors to the exact sub-file, and jumps there on click.
+- **Project-wide refactoring.** Right-click any file or folder to rename or move it — every `\input`, `\include`, `\includegraphics`, and `\bibliography` reference across the project is rewritten automatically, and root settings and comments follow. Deleted files can be undone from the status bar.
+- **Drag-and-drop & paste-to-figure.** Paste screenshots directly into the editor to upload the image and insert a complete `figure` environment, or drop `.bib`/image assets onto the file tree.
+- **Focus Mode & custom layout.** Press `⌘⇧.` to collapse peripheral panels and center prose at a comfortable reading measure. Drag pane edges to resize (double-click to reset); widths, typography size/line-height, and theme preferences persist.
+- **Reusable templates.** Save any project as a reusable template in `~/.aether-templates/`.
 
-**Compiling**
-- `⌘S` to compile, or tick **auto** to recompile 2.5s after you stop typing.
-- The PDF pane keeps your scroll position across recompiles, and only paints the pages
-  you can actually see, so a long document stays responsive.
-- PDF text is selectable, copyable and searchable.
-- Errors from the TeX log land in a click-to-jump bar and highlight the offending line.
-  Each one gets a **Fix** button that sends it to Claude and routes the answer through
-  the same preview as `⌘K`.
-- The same bar lists reference problems with a line to jump to: citations missing
-  from every bibliography, `\ref`s with no `\label`, labels defined twice, and (folded
-  into one row) bibliography entries nothing cites.
-- Compiles are serialised, so two open tabs can't corrupt each other's aux files.
-- pdfLaTeX or XeLaTeX; zoom and fit-width; dark/light.
+### LaTeX Intelligence & Writing Ergonomics
 
-**Reading the PDF**
-- hyperref links work: `\ref`s, citations and the table of contents jump within the
-  PDF, URLs open in your browser. `⌥←` (or the back arrow) returns to where you were.
-- Hover an internal link for a preview of what it points at — the equation, figure or
-  bibliography entry — without leaving your place.
-- The contents button lists the PDF's bookmarks. Type a page number into the page
-  counter to jump there.
-- The `⋯` menu has **Dark pages** (inverts the paper under the dark theme) and **Follow
-  the cursor** (the PDF keeps the line you are editing in view, scrolling only when it
-  goes off screen).
+- **Context-aware autocomplete (`Ctrl+Space`):**
+  - `\begin{` completes environments *and* inserts the matching `\end{}` (with full float scaffolds for `figure` and `table`).
+  - `\ref{` indexes every `\label{}` across the project; `\cite{` searches `.bib` entries by key, author, year, or title.
+  - `\` completes ~100 standard commands plus your project's own `\newcommand`, `\DeclareMathOperator`, and `\def` macros.
+  - `\input{`, `\includegraphics{`, and `\bibliography{` complete project file paths.
+- **Command Palette (`⌘P` / `⌘⇧P`):** Jump to any file by fuzzy name, prefix with `@` for every section and label in the project, or `>` for commands.
+- **Go-to-Definition & Hover Cards:** `⌘`-click any `\ref`, `\cite`, `\input`/`\include`/`\includegraphics`, or custom macro to jump to its definition. Hover `\cite` for author/year/title, `\ref` for its target heading or caption, and any inline/display math for a KaTeX typeset preview with your custom macros expanded.
+- **Live Display-Math Preview:** Optional inline KaTeX widget rendered directly below the current equation block as you type.
+- **Formatting & Tables:** `⌘⇧I` formats LaTeX (uses `tex-fmt` if on `$PATH`, otherwise falls back to Aether's built-in zero-dependency formatter). Includes one-click table column alignment and CSV/TSV → `booktabs` conversion.
+- **Search, Multi-Cursor & Navigation:** File find/replace (`⌘F` / `⌘⌥F`) with case, whole-word, and regex (`$1`, `$&`, `$$`) support; project-wide search (`⌘⇧F`); multi-cursor next-occurrence (`⌘D`); section/environment folding (`⌘⌥[` / `⌘⌥]`); matching `\begin`/`\end` and bracket highlights; smart `$`, `\(`, `\[` pairing and `\item` list continuation; optional Vim Normal/Insert keymap.
+- **Outline, Word Count & Budgets:** Live section outline, whole-document word count (following every `\input`, excluding preamble/comments/math/macros) broken down by chapter with an optional word target, plus an optional **page limit budget** badge in the PDF bar.
+- **Spell-Check:** As-you-type spell-checking that skips commands, math, and comments, with right-click suggestions and a per-project custom dictionary.
 
-**SyncTeX**
-- Click anywhere in the PDF → the cursor jumps to that source line, opening the file it
-  is in — including files in subfolders, which both directions previously missed.
-- `⌘⇧↵` → the PDF scrolls to your cursor and flashes the spot.
+### Compilation, Diagnostics & PDF Reader
 
-**Claude**
-- `⌘K` edits the selection in place. A prompt strip opens above it; the replacement
-  streams in below as a **proposal**, while your original stays put and dims. The
-  proposal is a widget, never buffer text — nothing unreviewed is ever in your
-  document, saved, or compiled. `↵` accepts as one edit (so `⌘Z` reverts it whole),
-  `Esc` leaves no trace.
-- Type again to refine: "shorter", "keep my notation". Each refinement re-asks
-  against your **original** selection rather than the last proposal, so it cannot
-  drift. `⌥↑`/`⌥↓` compares attempts; `↵` accepts whichever is showing.
-- `✦` opens a chat panel. The assistant sees the **whole project** — the root document
-  and everything it `\input`s — plus the last compile's errors, so "why won't this
-  build" is answerable without copy-paste. Replies stream token by token and the
-  conversation continues across turns.
-- Only files that actually changed are resent, so a follow-up costs a fraction of the
-  first message (typically ~1100 characters down to ~260). The assistant header shows
-  what each message actually sent and what the dedupe skipped.
-- Conversations persist per project in `.aether-chat.json` and come back on reload,
-  Claude's own session included, so a follow-up still follows up after a restart. Code blocks
-  get an *Insert at cursor* button. **clear** starts a fresh conversation, as does
-  switching project.
-- **History** lists the Claude Code conversations already held in this folder (the ones
-  from the terminal or desktop app). Pick one and its messages fill the chat; your next
-  message continues from it on a fork, so the original session is left as it was.
-- Type `/` for commands: `/clear`, `/resume`, `/model`, `/agent`, and every Claude Code
-  command, skill and plugin command the CLI reports for the project. Those go to the
-  CLI as-is.
-- Replies render as Markdown: headings, lists, tables, bold, inline code and links.
-- **Model** lists the exact version each of the CLI's aliases resolves to on your
-  machine (for example `claude-opus-5`), read from the CLI itself. **Stop** cancels a reply mid-stream, and the
-  header shows what each turn cost.
-- **Agent** (off by default) lets Claude read and edit the project's files itself with
-  Read, Edit, Write, Glob and Grep: no shell, no network. Each agent turn is
-  snapshotted to History first, and open files reload when they change.
+- **Multi-engine `latexmk`:** Choose `pdfLaTeX`, `XeLaTeX`, or `LuaLaTeX` per project. Compile manually (`⌘S`) or automatically 2.5s after idle. Compiles are serialized so multiple open tabs never corrupt `.aux` files.
+- **Draft mode & opt-in `--shell-escape`:** Toggle Draft mode for fast layout passes without image decoding. Shell-escape (for `minted`, etc.) is disabled by default and enabled only per project after an explicit warning.
+- **Actionable Diagnostics:** TeX errors, warnings, reference lints (missing citations, undefined or duplicate labels, uncited `.bib` entries), and `chktex` style hints appear as gutter bars that track line edits and a click-to-jump problem bar — every compile error includes a one-click **Fix** button.
+- **Virtualized `pdf.js` Viewer:** Lazy page rendering keeps long theses snappy and preserves scroll position across recompiles. Supports selectable/searchable text (`⌘F` searches the PDF index without pre-rendering pages), two-page spread, Dark pages inversion, Follow-the-cursor, bookmarks, page jump, and working `hyperref` links with a back-stack (`⌥←`) and hover previews.
+- **Bidirectional Cross-File SyncTeX:** Click anywhere in the PDF to jump to the exact source line (opening sub-files in subdirectories automatically), or press `⌘⇧↵` in the editor to locate and flash the corresponding spot in the PDF.
 
-`.tex` files live in `workspace/`. Build output goes to `workspace/.build/`.
+### Academic Publishing & Bibliography Pipeline
 
-## Files
+- **Citations & Bibliography (`⌘⇧B`):**
+  - Paste a **DOI**, **arXiv ID**, URL, or paper title to resolve BibTeX via Crossref/arXiv, deduplicate against your `.bib`, append it, and insert `\cite{key}` at the cursor.
+  - **Audit Citations:** Cross-checks every entry in your `.bib` against Crossref for metadata mismatches or published versions of preprints.
+  - **Zotero Sync:** Pulls directly from local Zotero Better BibTeX (`localhost:23119`) or merges from a local `.bib` export.
+- **Pre-Flight Academic Check:** Scans the entire project for leftover `TODO`/`FIXME` markers, notation inconsistencies, undefined acronyms, unreferenced floats, and low-resolution figures.
+- **Submission Bundle Export (arXiv / Camera-Ready):** Stages a clean `.zip` archive with toggles to strip `%` comments (preserving verbatim environments), prune uncited `.bib` entries (including `.bbl`), prune unused figures, and run a standalone verification compile before zipping.
+- **`latexdiff` Redlines:** Generate a redlined comparison PDF against any prior revision in project history.
 
-| | |
-|---|---|
-| `server.js` | Whole backend. Zero dependencies — `node:http`, `latexmk`, `claude -p`. |
-| `public/app.js` | Whole frontend. No framework, no build step. |
-| `public/style.css` | Theme tokens at the top; change `--accent` to restyle. |
-| `public/vendor/` | CodeMirror 5 and pdf.js, vendored so it all works offline. |
-| `desktop/` | ~70 lines of Rust (tao + wry) wrapping it in a native window. |
-| `DESIGN.md` | The visual system — tokens, type registers, and the rules the UI is built on. |
-| `tests/` | `node:test`. The browser harness drives real headless Chromium over CDP using Node's built-in WebSocket — no dependencies. |
+### Non-Destructive Margin Comments
 
-## LLM access
+- Select text in the editor **or** directly in the PDF and press `⌘⌥M` to attach a comment.
+- Comments live in `.aether-comments.json` — never injected into `.tex` source. They anchor to quoted text (surviving edits above/around them and flagging *text changed* if rewritten), render as margin markers in the PDF, and sync live across open windows.
+- **Address with AI:** Turn one or all open comments into a sequential `⌘K` proposal review (`↵` accept & resolve, `Esc` skip, `⇧Esc` stop).
 
-Calls the `claude` CLI you already have installed, so it runs on your existing
-subscription and there is no API key anywhere in this app.
+### Data Safety, Concurrency & Version History
 
-By default the CLI is invoked with `--disallowed-tools '*'`, so the assistant has **no
-tools at all** — it can only produce text. Ticking **Agent** swaps that for file tools
-only (Read, Edit, Write, Glob, Grep), still with no shell and no network, and a
-`/command` you type runs whatever that command does within the same limits. Your document is fed to it as context, and a document
-can contain anything; an assistant with shell access reading untrusted text is not a
-combination worth having.
+- **Optimistic concurrency:** Reads return a 16-char SHA-1 content hash; writes must quote it. If a file changed externally, the write is refused and both versions are presented instead of silently clobbering work.
+- **External editor coexistence:** `fs.watch` automatically reloads unmodified buffers and warns on modified ones without ever writing back on open/reload — safe alongside terminal editors or external coding agents.
+- **Isolated version history:** Every project gets a dedicated git object store in `.aether-history/` via `--git-dir`. Existing `.git` repositories remain completely untouched (and Aether surfaces your Git branch and file status in the sidebar). Snapshots are taken on every compile and before/after AI edits, with visual diffs and snapshot-first restore.
 
-Anthropic and OpenAI do not offer consumer-subscription OAuth that a third-party
-app may use for LLM calls — the CLI is the sanctioned path. To add OpenAI, swap
-the `run('claude', ...)` call in `/api/ai` for a `codex` CLI call or an API-key fetch.
+---
 
-## Tests
+## AI Assistance & Security Model
 
-`node --test tests/` runs everything. The UI tests need a Chromium-based browser and
-skip cleanly without one; each candidate is probed with a real CDP round-trip, because
-some builds accept the debugging socket and then ignore every command.
+Aether invokes your locally installed AI CLI (`claude`, `codex`, or `agy`) — using your existing subscription with **zero API keys** stored in the app.
 
-Every UI test is a regression that actually shipped: a stale element reference that
-killed the whole script, unpainted page placeholders collapsing under flexbox, lazy
-rendering, compiling the root rather than the open file, the write-conflict path, and
-spell-check.
+### Workflows
 
-## Not built
+- **Inline Edit (`⌘K`):** Opens a prompt strip above your selection and streams the replacement into a **Proposal Widget** below while dimming the original. Proposals are never buffer text until accepted (`↵` applies as a single undoable edit; `Esc` leaves zero trace). Follow-up refinements re-ask against the **original** selection to prevent drift, and `⌥↑`/`⌥↓` cycles between attempts.
+- **Whole-Project Chat (`✦`):** Sees the root document, every `\input`-ed file, and the latest compile errors. Only changed files are resent on follow-ups (delta deduplication with a live context readout and per-turn cost). Conversations persist in `.aether-chat.json`, support `/` slash commands & Claude Code skills, and can import existing terminal Claude Code sessions via `--fork-session` without mutating the original.
+- **Equation & Table OCR:** Upload or paste an image of a formula or table to transcribe it into clean LaTeX (`booktabs` for tables) using read-only vision access.
+- **Opt-In Agent Mode & Diff Review:** Enabling **Agent** allows multi-file edits inside the workspace. Every agent turn is snapshotted first and followed by a **Review Agent Changes** diff modal with per-file **Revert** or **Revert All**.
 
-A bibliography editor, collaboration, and Windows/Linux bundles (the Rust
-wrapper is cross-platform; only `bundle.sh` is macOS-specific).
+### Prompt-Injection & Sandbox Boundaries
 
-Spell-check uses `/usr/share/dict/words` with suffix stemming. It has no proper
-noun list, and suggestions are ranked by edit distance alone, with no word frequencies.
+Because LaTeX documents you open may come from collaborators or untrusted sources, document text is treated as untrusted input. Each provider enforces strict boundaries:
 
-Only files can be deleted, not folders. A file version history never tracked (PDFs,
-build output) is deleted for good, and the confirmation says so.
+| Provider | CLI | Ask / `⌘K` Mode | Agent Mode *(opt-in)* | Streaming | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Claude** *(default)* | `claude` | `--disallowed-tools '*'` `--strict-mcp-config` (text-only, zero tools) | `Read,Edit,Write,Glob,Grep` only — **no shell, no network** | Token-by-token | Strongest isolation. Recommended for untrusted documents. |
+| **Antigravity** | `agy` | `--sandbox` `--disable-slash-commands`; denies shell, writes, and URL/web tools | `--sandbox` `--mode accept-edits`; denies shell and URL/web tools | Token-by-token | Supports model & effort selection (`low`–`max`). |
+| **Codex** | `codex` | `--ignore-user-config`, `web_search="disabled"`, `sandbox_mode="read-only"` | `sandbox_mode="workspace-write"`, no network, no user MCP/hooks | Per-message | Cannot disable shell entirely; read-only shell can still read local files outside the project. Use Claude for untrusted documents. |
+
+---
+
+## Native Desktop App
+
+The `desktop/` directory wraps Aether in a native Rust shell built with `tao` and `wry` (~1,890 lines across 5 modules):
+
+- **Multi-window & native macOS tabbing** with remembered window geometry (`window_state.rs`).
+- **Full AppKit menu bar** (App, File, Edit, View, Window, Help), dynamic **Open Recent** submenu, and Dock right-click menu.
+- **Native OS integration:** `NSOpenPanel` / `NSSavePanel` sheets, `NSSpellChecker`, theme-synced `NSAppearance`, unsaved dirty indicator dot + safe quit flush, Finder drag-and-drop, native downloads, and Finder **Open With** registration for `.tex`, `.ltx`, `.bib`, `.cls`, `.sty`, and folders.
+- **Zero-config Finder launches:** Automatically enriches `PATH` with `/opt/homebrew/bin`, `/usr/local/bin`, `/Library/TeX/texbin`, and `~/.local/bin` so `node`, `latexmk`, and AI CLIs resolve even when launched outside a shell.
+- **Server lifecycle coexistence:** Starts the local Node server on launch and stops it on quit — or attaches to an already-running server on port `4711` and leaves it running when the window closes.
+
+---
+
+## Keyboard Shortcuts
+
+Press `⌘/` inside Aether at any time to open the interactive shortcuts reference. (On Linux/Windows, substitute `Ctrl` for `⌘`.)
+
+<details open>
+<summary><strong>Navigation &amp; View</strong></summary>
+
+| Action | Shortcut |
+| --- | --- |
+| Command palette / Go to file (`@` symbols, `>` commands) | `⌘P` |
+| Run command | `⌘⇧P` |
+| Toggle sidebar | `⌘B` |
+| Toggle Focus Mode | `⌘⇧.` |
+| Preferences / Settings | `⌘⇧,` |
+| Close current tab | `⌥W` |
+| Keyboard shortcuts modal | `⌘/` |
+
+</details>
+
+<details open>
+<summary><strong>Writing, Search &amp; Refactoring</strong></summary>
+
+| Action | Shortcut |
+| --- | --- |
+| Find in file (or search PDF when preview is focused) | `⌘F` |
+| Find next / previous | `⌘G` / `⌘⇧G` |
+| Find &amp; replace (`↵` one, `⌘↵` all) | `⌘⌥F` |
+| Search whole project | `⌘⇧F` |
+| Go to line | `⌘L` |
+| Select next occurrence (multi-cursor) | `⌘D` |
+| Go to definition (`\ref`, `\cite`, `\input`, macro) | `⌘-click` |
+| Fold / unfold section or environment | `⌘⌥[` / `⌘⌥]` |
+| Force autocomplete | `Ctrl+Space` |
+| Format document | `⌘⇧I` |
+| Add / audit citation (DOI / arXiv / Zotero) | `⌘⇧B` |
+
+</details>
+
+<details open>
+<summary><strong>Compile, PDF &amp; AI</strong></summary>
+
+| Action | Shortcut |
+| --- | --- |
+| Save &amp; compile | `⌘S` |
+| Locate cursor in PDF (SyncTeX forward) | `⌘⇧↵` |
+| Edit selection with AI (`↵` accept, `Esc` dismiss, `⌥↑`/`⌥↓` attempts) | `⌘K` |
+| Add margin comment (editor or PDF) | `⌘⌥M` |
+| PDF hyperlink back | `⌥←` |
+
+</details>
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["UI Client (Browser or Rust Desktop Shell)"]
+        UI["Vanilla ES Frontend\npublic/app.js · CodeMirror 5 · pdf.js · KaTeX"]
+    end
+
+    subgraph Server["Zero-Dependency Backend (server.js · 127.0.0.1:4711)"]
+        HTTP["node:http REST & SSE"]
+        FS["Project Trust Boundary\nSHA-1 Optimistic Locking · fs.watch"]
+        HIST["Isolated History\ngit --git-dir=.aether-history"]
+    end
+
+    subgraph LocalTools["Local Toolchains ($PATH)"]
+        TEX["latexmk · synctex\nchktex · latexdiff · tex-fmt"]
+        AI["AI CLIs (Sandboxed)\nclaude · codex · agy"]
+    end
+
+    UI <-->|"HTTP / SSE (watch, AI stream)"| HTTP
+    HTTP --> FS
+    HTTP --> HIST
+    HTTP --> TEX
+    HTTP --> AI
+```
+
+### Repository Layout
+
+| Path | Description |
+| --- | --- |
+| `server.js` | Complete zero-dependency backend (`node:http`, `latexmk`, SyncTeX, isolated git history, Crossref/arXiv/Zotero bibliography tools, academic pre-flight linter, submission bundler, sandboxed AI CLI runner). |
+| `public/app.js` | Complete vanilla JS editorial studio frontend — no framework, no build step. |
+| `public/index.html` & `public/landing.html` | Studio workspace shell (`/studio`) and landing page (`/`). |
+| `public/style.css` | Theme tokens and Modern Editorial Studio styles (Warm Obsidian & Archival Paper). |
+| `public/vendor/` | Vendored CodeMirror 5, `pdf.js`, KaTeX, and self-hosted `Archivo` + `JetBrains Mono` fonts for offline use. |
+| `desktop/` | Native Rust shell (`tao` + `wry` + macOS AppKit modules) and `bundle.sh` packager. |
+| `DESIGN.md` & `PRODUCT.md` | Visual design system tokens, typography hierarchy, and product invariants. |
+| `tests/` | Zero-dependency `node:test` unit suite and real headless Chromium CDP UI test harness. |
+| `workspace/` | Default starter LaTeX project. |
+
+### Project & Global Files
+
+| File / Directory | Scope | Purpose |
+| --- | --- | --- |
+| `.aether.json` | Per-project | Root `.tex` document, TeX engine, `shellEscape`, `draft`, `pageTarget`, custom spell dictionary. |
+| `.aether-history/` | Per-project | Isolated git object store (`--git-dir`) for compile and AI snapshots. |
+| `.aether-comments.json` | Per-project | Quoted-text anchored margin comments (kept out of `.tex` source). |
+| `.aether-chat.json` | Per-project | Persisted AI chat history and provider session ID. |
+| `.build/` | Per-project | Isolated `latexmk` auxiliary files, logs, PDFs, and submission bundles. |
+| `~/.aether.json` | Global | Recent projects list. |
+| `~/.aether-templates/` | Global | User-saved LaTeX project templates. |
+
+### Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `4711` | Local HTTP port (`127.0.0.1` loopback only). |
+| `AETHER_PROJECT` | *(last recent or `./workspace`)* | Pins the startup project directory (used by CLI scripts and tests). |
+
+---
+
+## Testing
+
+```bash
+# Run the full unit + real-browser UI test suite
+npm test
+# (equivalent to: node --test tests/)
+
+# Fast built-in smoke check (log parser, path trust boundary, spell stemmer)
+node server.js --selftest
+```
+
+The UI test harness (`tests/browser.js`) drives real headless Chromium over the Chrome DevTools Protocol using Node's built-in `WebSocket` — no Playwright or Puppeteer required. Each browser candidate is probed with a live CDP round-trip, and UI tests skip cleanly if no Chromium binary is installed.
+
+---
+
+## Known Limitations & Scope
+
+- **Single-author local studio:** Real-time multiplayer collaboration is intentionally out of scope.
+- **KaTeX math preview vs. full TeX:** Inline hover and live math previews render via KaTeX; package-specific macros unknown to KaTeX highlight in red, and `multline`/`flalign`/`eqnarray` approximate via `aligned`. Full PDF compilation always uses your real TeX engine.
+- **TeX log wrapping:** TeX logs hard-wrap at 79 columns; extremely long file paths can occasionally attribute a warning to the enclosing file.
+- **Offline spell-check:** Uses `/usr/share/dict/words` with suffix stemming (plus your per-project dictionary). Suggestions are ranked by edit distance without word-frequency weighting or proper-noun dictionaries.
+- **File deletion:** Only individual files can be deleted from the UI (not entire folders). Untracked binary artifacts (PDFs, build outputs) cannot be restored after deletion.
+
+---
+
+## Security & License
+
+- **Security:** See [SECURITY.md](SECURITY.md) for trust boundaries and responsible disclosure.
+- **License:** Released under the [MIT License](LICENSE). Third-party vendored libraries and fonts are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

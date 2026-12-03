@@ -1,9 +1,31 @@
 {
   "name": "aether",
   "version": "0.1.0",
+  "description": "A local LaTeX editorial studio — Overleaf's workflow, your machine, your AI CLI subscription, zero runtime dependencies.",
   "private": true,
   "type": "module",
-  "bin": { "aether": "server.js" },
-  "scripts": { "start": "node server.js", "test": "node --test tests/" },
-  "engines": { "node": ">=24.2" }
+  "license": "MIT",
+  "author": "Abhirup Roy",
+  "keywords": [
+    "latex",
+    "tex",
+    "editor",
+    "pdf",
+    "synctex",
+    "overleaf",
+    "local-first",
+    "claude",
+    "academic-writing"
+  ],
+  "bin": {
+    "aether": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/",
+    "selftest": "node server.js --selftest"
+  },
+  "engines": {
+    "node": ">=24.2"
+  }
 }

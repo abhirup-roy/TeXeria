@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether — Local LaTeX Editorial Studio</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="description" content="Overleaf's workflow, your machine, your Claude subscription. A zero-dependency local LaTeX studio with SyncTeX, non-destructive AI proposals, DOI/arXiv citations, and latexdiff redlines.">
+<style>
+@font-face {
+  font-family: 'Archivo';
+  src: url('/vendor/fonts/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/vendor/fonts/jbmono.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --p0: #111113;
+  --p0-well: #0c0c0e;
+  --p1: #18181b;
+  --p2: #212126;
+  --p3: #2a2a31;
+  --rule: #27272e;
+  --rule-hi: #3a3a44;
+  --ink: #f2f0ec;
+  --ink-2: #a9a6b0;
+  --ink-3: #716e7a;
+  --live: #7c8cff;
+  --live-dim: rgba(124, 140, 255, 0.14);
+  --live-glow: rgba(124, 140, 255, 0.22);
+  --ok: #34d399;
+  --ok-dim: rgba(52, 211, 153, 0.14);
+  --caution: #f5a623;
+  --warn: #f87171;
+  --warn-dim: rgba(248, 113, 113, 0.14);
+  --doc: #ffffff;
+  --doc-ink: #18181b;
+  --doc-muted: #52525b;
+  --sans: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --dot: rgba(255, 255, 255, 0.045);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --p0: #faf9f6;
+  --p0-well: #ece9e2;
+  --p1: #f3f1ec;
+  --p2: #ffffff;
+  --p3: #e8e5dd;
+  --rule: #e2dfd7;
+  --rule-hi: #ccc8bd;
+  --ink: #17171a;
+  --ink-2: #525059;
+  --ink-3: #7c7985;
+  --live: #4f5fe6;
+  --live-dim: rgba(79, 95, 230, 0.1);
+  --live-glow: rgba(79, 95, 230, 0.14);
+  --ok: #059669;
+  --ok-dim: rgba(5, 150, 105, 0.11);
+  --caution: #b45309;
+  --warn: #dc2626;
+  --warn-dim: rgba(220, 38, 38, 0.1);
+  --shadow-float: 0 20px 52px rgba(23, 23, 26, 0.12), 0 4px 12px rgba(23, 23, 26, 0.06);
+  --dot: rgba(23, 23, 26, 0.06);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: var(--sans);
+  background: var(--p0);
+  color: var(--ink);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.bg-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 35%, transparent 100%);
+}
+.bg-glow {
+  position: fixed;
+  top: -180px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(960px, 110vw);
+  height: 520px;
+  background: radial-gradient(ellipse at center, var(--live-glow) 0%, transparent 68%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wrap {
+  position: relative;
+  z-index: 1;
+  width: min(1140px, 92vw);
+  margin: 0 auto;
+}
+
+/* ── Top Navigation ── */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: color-mix(in srgb, var(--p0) 82%, transparent);
+  border-bottom: 1px solid var(--rule);
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  gap: 16px;
+}
+body.desktop-mac .nav-inner {
+  padding-left: 76px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.nav-links a {
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 140ms ease;
+}
+.nav-links a:hover { color: var(--ink); }
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--rule-hi);
+  background: var(--p2);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.btn:hover { background: var(--p3); border-color: var(--ink-3); }
+.btn:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+.btn.primary {
+  background: var(--live);
+  border-color: var(--live);
+  color: #fff;
+}
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.lg { height: 44px; padding: 0 20px; font-size: 14px; border-radius: 8px; }
+.btn.icon-btn { width: 36px; padding: 0; }
+
+/* ── Hero ── */
+.hero {
+  padding: clamp(56px, 8vw, 96px) 0 40px;
+  text-align: center;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-hi);
+  background: var(--p1);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 10px var(--ok);
+}
+.hero h1 {
+  margin: 22px auto 18px;
+  max-width: 16ch;
+  font-size: clamp(2.5rem, 6vw, 4.35rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.hero h1 .accent {
+  background: linear-gradient(135deg, var(--live) 0%, color-mix(in srgb, var(--live) 65%, var(--ok)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero-sub {
+  margin: 0 auto 30px;
+  max-width: 58ch;
+  font-size: clamp(1rem, 1.8vw, 1.15rem);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.cli-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 10px 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--rule-hi);
+  background: var(--p1);
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+.cli-pill .prompt { color: var(--ink-3); user-select: none; }
+.cli-pill button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--rule);
+  background: var(--p2);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cli-pill button:hover { color: var(--ink); border-color: var(--rule-hi); }
+.recent-bar {
+  margin: 18px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.recent-bar[hidden] { display: none; }
+.recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--p1);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.recent-chip:hover { color: var(--ink); border-color: var(--live); background: var(--live-dim); }
+
+/* ── Interactive Studio Preview ── */
+.showcase {
+  margin: 48px auto 0;
+  text-align: left;
+}
+.mode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--rule);
+  background: var(--p1);
+}
+.mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.mode-tab:hover { color: var(--ink); }
+.mode-tab.on {
+  background: var(--p2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rule-hi);
+}
+.mode-tab kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  background: var(--p0);
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+}
+
+.studio-frame {
+  border-radius: var(--r-lg);
+  border: 1px solid var(--rule-hi);
+  background: var(--p1);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+.studio-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--p1);
+  font-size: 12px;
+}
+.dots { display: flex; gap: 6px; }
+.dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--p3); border: 1px solid var(--rule-hi); }
+.studio-proj { font-weight: 600; color: var(--ink); }
+.studio-branch {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--p2);
+  border: 1px solid var(--rule);
+}
+.studio-pills { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--p2);
+  border: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: var(--ok-dim); }
+.pill.live { color: var(--live); border-color: color-mix(in srgb, var(--live) 35%, transparent); background: var(--live-dim); }
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: 185px 1fr 1fr;
+  min-height: 410px;
+}
+.studio-tree {
+  padding: 12px 10px;
+  border-right: 1px solid var(--rule);
+  background: var(--p1);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tree-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: 4px 8px 8px;
+}
+.tree-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.tree-item.on { background: var(--p2); color: var(--ink); font-weight: 500; }
+.tree-item.indent { padding-left: 20px; }
+.tree-badge {
+  font-size: 10px;
+  color: var(--caution);
+  font-weight: 600;
+}
+
+.studio-editor {
+  padding: 18px 20px;
+  border-right: 1px solid var(--rule);
+  background: var(--p0);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.78;
+  color: var(--ink);
+  overflow: auto;
+}
+.tok-cmd { color: var(--live); }
+.tok-arg { color: var(--ink); }
+.tok-dim { color: var(--ink-3); text-decoration: line-through; opacity: 0.65; }
+.tok-com { color: var(--ink-3); font-style: italic; }
+.tok-math { color: var(--ok); }
+
+.proposal-box {
+  margin: 12px 0;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--live) 45%, transparent);
+  background: color-mix(in srgb, var(--live) 8%, var(--p1));
+  overflow: hidden;
+}
+.proposal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--live) 25%, transparent);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--live);
+}
+.proposal-body {
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.proposal-actions { display: flex; gap: 6px; }
+.mini-btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid var(--rule-hi);
+  background: var(--p2);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mini-btn.go { background: var(--live); border-color: var(--live); color: #fff; }
+
+.studio-pdf {
+  padding: 22px;
+  background: var(--p0-well);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.paper {
+  width: 100%;
+  max-width: 380px;
+  padding: 26px 28px;
+  border-radius: 4px;
+  background: var(--doc);
+  color: var(--doc-ink);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12.5px;
+  line-height: 1.58;
+}
+.paper-title {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.paper-author {
+  text-align: center;
+  font-size: 11px;
+  color: var(--doc-muted);
+  margin-bottom: 14px;
+}
+.paper h4 {
+  margin: 10px 0 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.paper p { margin: 0 0 8px; }
+.paper-eq {
+  text-align: center;
+  font-style: italic;
+  margin: 10px 0;
+  padding: 6px;
+  background: #f8f8fa;
+  border-radius: 4px;
+}
+.diff-del { color: #dc2626; text-decoration: line-through; background: #fee2e2; padding: 0 2px; border-radius: 2px; }
+.diff-add { color: #2563eb; text-decoration: underline; background: #dbeafe; padding: 0 2px; border-radius: 2px; }
+.cite-link { color: #3b4cca; }
+.check-list { display: flex; flex-direction: column; gap: 7px; font-family: var(--sans); font-size: 12px; }
+.check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #f4f4f6;
+  color: #18181b;
+}
+.check-row .tag-ok { color: #059669; font-family: var(--mono); font-size: 11px; font-weight: 600; }
+.check-row .tag-warn { color: #b45309; font-family: var(--mono); font-size: 11px; font-weight: 600; }
+
+/* ── Metrics Strip ── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  margin: 72px 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--rule);
+  overflow: hidden;
+}
+.stat {
+  background: var(--p1);
+  padding: 24px 22px;
+}
+.stat-num {
+  font-family: var(--mono);
+  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  letter-spacing: -0.03em;
+}
+.stat-label {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* ── Sections & Bento Grid ── */
+.section {
+  padding: 36px 0 64px;
+}
+.section-head {
+  max-width: 56ch;
+  margin-bottom: 32px;
+}
+.section-kicker {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--live);
+  margin-bottom: 8px;
+}
+.section-head h2 {
+  margin: 0 0 10px;
+  font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.section-head p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.bento {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+}
+.card {
+  grid-column: span 2;
+  padding: 24px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--rule);
+  background: var(--p1);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+.card:hover { border-color: var(--rule-hi); transform: translateY(-2px); }
+.card.span-3 { grid-column: span 3; }
+.card-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--p2);
+  border: 1px solid var(--rule-hi);
+  display: grid;
+  place-items: center;
+  color: var(--live);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+.card h3 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  line-height: 1.58;
+}
+.card-tags {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--p0);
+  border: 1px solid var(--rule);
+}
+
+/* ── Principles / Security Callout ── */
+.callout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 28px;
+  align-items: center;
+  padding: 32px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--rule-hi);
+  background: linear-gradient(145deg, var(--p1) 0%, color-mix(in srgb, var(--live) 7%, var(--p1)) 100%);
+}
+.callout h3 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.callout p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.terminal {
+  border-radius: var(--r-md);
+  border: 1px solid var(--rule-hi);
+  background: var(--p0);
+  padding: 16px 18px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--ink);
+}
+.terminal .c { color: var(--ink-3); }
+.terminal .g { color: var(--ok); }
+.terminal .b { color: var(--live); }
+
+/* ── Footer ── */
+.footer {
+  margin-top: 40px;
+  padding: 32px 0 48px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.footer a { color: var(--ink-2); text-decoration: none; }
+.footer a:hover { color: var(--ink); }
+
+@media (max-width: 900px) {
+  .studio-grid { grid-template-columns: 1fr; }
+  .studio-tree { display: none; }
+  .studio-editor { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .card, .card.span-3 { grid-column: span 6; }
+  .callout { grid-template-columns: 1fr; }
+  .nav-links { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.svg" alt="" width="28" height="28" aria-hidden="true">
+      Aether
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#workflow">Workflow</a>
+      <a href="#features">Features</a>
+      <a href="#architecture">Local-First</a>
+      <a href="#quickstart">Quickstart</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Toggle dark or archival paper theme" title="Switch theme">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="8" cy="8" r="5.6"/>
+          <path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+      <a class="btn primary" href="/studio">Open Studio &rarr;</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero" id="workflow">
+    <div class="eyebrow">
+      <span class="eyebrow-dot" aria-hidden="true"></span>
+      Local-First LaTeX Studio &middot; Zero Dependencies
+    </div>
+    <h1>Overleaf’s workflow.<br><span class="accent">Your machine. Your AI.</span></h1>
+    <p class="hero-sub">
+      A calm, native-grade editorial studio for theses, preprints, and papers. Open any folder of <code>.tex</code> files, compile locally with two-way SyncTeX, resolve DOI &amp; arXiv citations, and review every AI edit before it touches your source.
+    </p>
+    <div class="hero-ctas">
+      <a class="btn primary lg" id="launchStudioBtn" href="/studio">Launch Aether Studio &rarr;</a>
+      <div class="cli-pill">
+        <span><span class="prompt">$</span> aether ~/thesis</span>
+        <button type="button" id="copyCli" aria-label="Copy CLI command">Copy</button>
+      </div>
+    </div>
+    <div class="recent-bar" id="recentBar" hidden aria-label="Recent projects"></div>
+
+    <div class="showcase" aria-label="Interactive Aether studio preview">
+      <div class="mode-tabs" role="tablist" aria-label="Studio feature demos">
+        <button class="mode-tab on" role="tab" aria-selected="true" data-demo="kedit">Inline Proposal <kbd>⌘K</kbd></button>
+        <button class="mode-tab" role="tab" aria-selected="false" data-demo="bib">DOI &amp; arXiv Cite <kbd>⌘⇧B</kbd></button>
+        <button class="mode-tab" role="tab" aria-selected="false" data-demo="diff">Redline PDF <kbd>latexdiff</kbd></button>
+        <button class="mode-tab" role="tab" aria-selected="false" data-demo="export">arXiv Export &amp; Lint</button>
+      </div>
+
+      <div class="studio-frame">
+        <div class="studio-bar">
+          <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="studio-proj">thesis-2026</span>
+          <span class="studio-branch">main</span>
+          <div class="studio-pills">
+            <span class="pill ok">Compiled &middot; 0.8s</span>
+            <span class="pill live" id="demoPill">SyncTeX ready</span>
+          </div>
+        </div>
+        <div class="studio-grid">
+          <aside class="studio-tree" aria-label="Project files preview">
+            <div class="tree-head">Files</div>
+            <div class="tree-item">main.tex</div>
+            <div class="tree-item indent on">chapters/intro.tex <span class="tree-badge">M</span></div>
+            <div class="tree-item indent">chapters/method.tex</div>
+            <div class="tree-item">refs.bib <span class="tree-badge">M</span></div>
+            <div class="tree-item indent">figures/ablation.pdf</div>
+          </aside>
+          <div class="studio-editor" id="demoEditor"></div>
+          <div class="studio-pdf" id="demoPdf"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats" aria-label="Technical highlights">
+    <div class="stat">
+      <div class="stat-num">0</div>
+      <div class="stat-label">npm runtime dependencies &mdash; pure Node + vanilla JS, works offline</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">100%</div>
+      <div class="stat-label">Local files on disk &mdash; your unpublished research stays on your machine</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">3 CLIs</div>
+      <div class="stat-label">Claude, Codex, or Antigravity via your existing subscription &mdash; no API keys</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">2-way</div>
+      <div class="stat-label">SyncTeX across subfolders, PDF margin comments &amp; live KaTeX math</div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="section-head">
+      <div class="section-kicker">State-of-the-Art Capabilities</div>
+      <h2>Built for both two-page deadlines and 200-page theses.</h2>
+      <p>Every tool a researcher reaches for daily &mdash; without modal clutter, browser lock-in, or paid cloud add-ons.</p>
+    </div>
+
+    <div class="bento">
+      <article class="card span-3">
+        <div class="card-ico">⌘K</div>
+        <h3>Non-Destructive AI &amp; Agent Diff Review</h3>
+        <p>Edit selections in place with a ghosted Proposal Widget that never mutates your buffer until accepted. Refine against the original text without drift, or toggle opt-in Agent mode with automatic pre-turn snapshots and a per-file diff review drawer.</p>
+        <div class="card-tags">
+          <span class="tag">Claude CLI</span>
+          <span class="tag">Codex</span>
+          <span class="tag">Antigravity</span>
+          <span class="tag">Strict Prompt-Injection Boundary</span>
+        </div>
+      </article>
+
+      <article class="card span-3">
+        <div class="card-ico">@</div>
+        <h3>Citation &amp; Bibliography Intelligence</h3>
+        <p>Paste any DOI, arXiv ID, or paper URL to resolve clean, deduplicated BibTeX and insert <code>\cite{}</code> immediately. Run one-click Crossref audits to catch mismatched years or published versions of preprints, or sync straight from Zotero Better BibTeX.</p>
+        <div class="card-tags">
+          <span class="tag">⌘⇧B Quick-Add</span>
+          <span class="tag">Crossref Audit</span>
+          <span class="tag">Zotero Sync</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">&plusmn;</div>
+        <h3>One-Click <code>latexdiff</code> &amp; Git</h3>
+        <p>Compare any revision in Aether History or your Git repository and compile a blue/red redline PDF right in the preview pane for advisor reviews and rebuttals.</p>
+        <div class="card-tags">
+          <span class="tag">latexdiff PDF</span>
+          <span class="tag">Git Branch &amp; Log</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">&Sigma;</div>
+        <h3>Authoring Velocity</h3>
+        <p><code>⌘</code>-click Go-to-Definition on labels, cites, files &amp; macros; live KaTeX display-math preview while typing; spreadsheet-to-<code>booktabs</code> paste; screenshot OCR; <code>⌘⇧I</code> formatter; <code>⌘D</code> multi-cursor &amp; optional Vim mode.</p>
+        <div class="card-tags">
+          <span class="tag">Live Math</span>
+          <span class="tag">Table Paste</span>
+          <span class="tag">OCR</span>
+          <span class="tag">Vim</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">ZIP</div>
+        <h3>Submission &amp; Pre-Flight Ready</h3>
+        <p>Export a verified arXiv or camera-ready <code>.zip</code> with <code>.bbl</code> included, comments stripped, and unused figures/citations pruned. Track page-limit budgets and catch notation mismatches or unresolved TODOs.</p>
+        <div class="card-tags">
+          <span class="tag">arXiv Bundle</span>
+          <span class="tag">Pre-Flight Lint</span>
+          <span class="tag">Page Budget</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="architecture">
+    <div class="callout" id="quickstart">
+      <div>
+        <div class="section-kicker">Local-First Architecture</div>
+        <h3>Open any folder. Keep total ownership.</h3>
+        <p>
+          Aether runs as a single zero-dependency Node server or a lightweight Rust native macOS window (<code>Aether.app</code>). Version history lives in a private <code>.aether-history/</code> directory that never interferes with your Git repo, and optimistic concurrency guarantees external edits are never silently clobbered.
+        </p>
+        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn primary" href="/studio">Open Studio &rarr;</a>
+          <a class="btn" href="#workflow">Try Interactive Preview</a>
+        </div>
+      </div>
+      <div class="terminal" aria-label="Installation commands">
+        <div><span class="c"># Install CLI globally once</span></div>
+        <div><span class="b">$</span> npm link</div>
+        <div><span class="c"># Launch in any LaTeX project</span></div>
+        <div><span class="b">$</span> aether ~/Documents/thesis</div>
+        <div><span class="g">&rarr; Aether ready at http://localhost:4711</span></div>
+        <div><span class="c"># Or build the native macOS desktop app</span></div>
+        <div><span class="b">$</span> ./desktop/bundle.sh</div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div><strong>Aether</strong> &mdash; Modern Editorial Studio for Local LaTeX</div>
+    <div style="display:flex;gap:18px">
+      <a href="/studio">Launch Editor</a>
+      <a href="#features">Features</a>
+      <a href="#quickstart">Quickstart</a>
+    </div>
+  </footer>
+</main>
+
+<script>
+const root = document.documentElement;
+const savedTheme = localStorage.getItem('aether-landing-theme');
+if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme;
+
+document.getElementById('themeToggle').onclick = () => {
+  const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+  root.dataset.theme = next;
+  localStorage.setItem('aether-landing-theme', next);
+};
+
+document.getElementById('copyCli').onclick = async (e) => {
+  const btn = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText('aether ~/thesis');
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+  } catch { btn.textContent = 'aether ~/thesis'; }
+};
+
+let accepted = false;
+const DEMOS = {
+  kedit: () => ({
+    pill: accepted ? 'Proposal accepted (1 undo step)' : '⌘K Proposal · non-destructive',
+    editor: accepted ? `
+      <div><span class="tok-cmd">\\section</span>{Convergence Analysis}</div>
+      <div>Under standard smoothness assumptions, the projected estimator achieves minimax-optimal rates in <span class="tok-math">$O(n^{-1/2})$</span> samples while preserving local privacy guarantees~<span class="tok-cmd">\\cite</span>{vaswani2017attention}.</div>
+      <div style="margin-top:10px;color:var(--ok);font-family:var(--sans);font-size:12px">✓ Applied cleanly as a single undoable edit. <button class="mini-btn" id="resetDemo" style="margin-left:8px">Reset demo</button></div>
+    ` : `
+      <div><span class="tok-cmd">\\section</span>{Convergence Analysis}</div>
+      <div class="tok-dim">In this section we show that our estimator converges fast when the function is smooth and also keeps privacy intact.</div>
+      <div class="proposal-box">
+        <div class="proposal-head">
+          <span>Proposed &middot; "Tighten for NeurIPS"</span>
+          <div class="proposal-actions">
+            <button class="mini-btn go" id="acceptDemo">Accept ↵</button>
+          </div>
+        </div>
+        <div class="proposal-body">Under standard smoothness assumptions, the projected estimator achieves minimax-optimal rates in <span class="tok-math">$O(n^{-1/2})$</span> samples while preserving local privacy guarantees~<span class="tok-cmd">\\cite</span>{vaswani2017attention}.</div>
+      </div>
+    `,
+    pdf: `
+      <div class="paper">
+        <div class="paper-title">Local Privacy in Adaptive Estimation</div>
+        <div class="paper-author">A. Researcher &middot; Department of Computer Science</div>
+        <h4>1. Convergence Analysis</h4>
+        <p>${accepted
+          ? 'Under standard smoothness assumptions, the projected estimator achieves minimax-optimal rates in <em>O(n<sup>&minus;1/2</sup>)</em> samples while preserving local privacy guarantees <span class="cite-link">[1]</span>.'
+          : 'In this section we show that our estimator converges fast when the function is smooth and also keeps privacy intact.'}</p>
+        <div class="paper-eq">&Eopf;[&Vert;&theta;&#770; &minus; &theta;*&Vert;&sup2;] &le; C &middot; d / (n &epsilon;&sup2;)</div>
+      </div>
+    `,
+  }),
+  bib: () => ({
+    pill: 'Crossref & arXiv resolved',
+    editor: `
+      <div class="tok-com">% Pasted: https://arxiv.org/abs/1706.03762</div>
+      <div><span class="tok-cmd">@inproceedings</span>{vaswani2017attention,</div>
+      <div>&nbsp;&nbsp;author&nbsp;&nbsp;&nbsp;&nbsp;= {Vaswani, Ashish and Shazeer, Noam},</div>
+      <div>&nbsp;&nbsp;title&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= {{Attention Is All You Need}},</div>
+      <div>&nbsp;&nbsp;booktitle = {NeurIPS},</div>
+      <div>&nbsp;&nbsp;year&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= {2017},</div>
+      <div>&nbsp;&nbsp;doi&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= {10.5555/3295222.3295349}</div>
+      <div>}</div>
+    `,
+    pdf: `
+      <div class="paper">
+        <div class="paper-title">Citation Audit &middot; refs.bib</div>
+        <div class="paper-author">Verified live against Crossref</div>
+        <div class="check-list">
+          <div class="check-row"><span><strong>vaswani2017attention</strong></span><span class="tag-ok">VERIFIED</span></div>
+          <div class="check-row"><span><strong>knuth1984texbook</strong></span><span class="tag-ok">VERIFIED</span></div>
+          <div class="check-row"><span><strong>doe2025arxiv</strong> &rarr; ICML 2026</span><span class="tag-warn">PUBLISHED</span></div>
+        </div>
+      </div>
+    `,
+  }),
+  diff: () => ({
+    pill: 'latexdiff vs v1-submitted',
+    editor: `
+      <div class="tok-com">% Comparing Git tag v1-submitted &rarr; working tree</div>
+      <div><span class="tok-cmd">\\DIFdelbegin</span> <span class="tok-dim">We test on two datasets</span> <span class="tok-cmd">\\DIFdelend</span></div>
+      <div><span class="tok-cmd">\\DIFaddbegin</span> We evaluate across five public benchmarks, including an out-of-distribution stress test <span class="tok-cmd">\\DIFaddend</span></div>
+      <div>and report 95\\% confidence intervals over 10 seeds.</div>
+    `,
+    pdf: `
+      <div class="paper">
+        <div class="paper-title">Revision Redline (latexdiff)</div>
+        <div class="paper-author">v1-submitted &rarr; current working tree</div>
+        <h4>3. Empirical Evaluation</h4>
+        <p><span class="diff-del">We test on two datasets</span> <span class="diff-add">We evaluate across five public benchmarks, including an out-of-distribution stress test</span> and report 95% confidence intervals over 10 seeds.</p>
+      </div>
+    `,
+  }),
+  export: () => ({
+    pill: 'Submission bundle verified ✓',
+    editor: `
+      <div class="tok-com">% arXiv / Camera-Ready Export Summary</div>
+      <div>Included files:&nbsp;&nbsp;<span class="tok-math">6</span> (main.tex, chapters/*, main.bbl)</div>
+      <div>Pruned figures:&nbsp;&nbsp;<span class="tok-math">3</span> unused drafts removed</div>
+      <div>Pruned .bib:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="tok-math">14</span> uncited entries removed</div>
+      <div>Comments:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="tok-math">stripped</span> (verbatim preserved)</div>
+      <div>Standalone build: <span class="tok-math">PASSED (0 errors)</span></div>
+    `,
+    pdf: `
+      <div class="paper">
+        <div class="paper-title">Pre-Flight Academic Check</div>
+        <div class="paper-author">Page budget: 8 / 8 pages</div>
+        <div class="check-list">
+          <div class="check-row"><span>Unresolved TODOs</span><span class="tag-ok">0 FOUND</span></div>
+          <div class="check-row"><span>Notation (Figure vs Fig.)</span><span class="tag-ok">CONSISTENT</span></div>
+          <div class="check-row"><span>Acronyms defined</span><span class="tag-ok">ALL DEFINED</span></div>
+          <div class="check-row"><span>arXiv .zip verified</span><span class="tag-ok">READY</span></div>
+        </div>
+      </div>
+    `,
+  }),
+};
+
+let currentDemo = 'kedit';
+function renderDemo(key) {
+  currentDemo = key;
+  const d = DEMOS[key]();
+  document.getElementById('demoPill').textContent = d.pill;
+  document.getElementById('demoEditor').innerHTML = d.editor;
+  document.getElementById('demoPdf').innerHTML = d.pdf;
+  const acceptBtn = document.getElementById('acceptDemo');
+  if (acceptBtn) acceptBtn.onclick = () => { accepted = true; renderDemo('kedit'); };
+  const resetBtn = document.getElementById('resetDemo');
+  if (resetBtn) resetBtn.onclick = () => { accepted = false; renderDemo('kedit'); };
+}
+
+document.querySelectorAll('.mode-tab').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.mode-tab').forEach(b => {
+      b.classList.toggle('on', b === btn);
+      b.setAttribute('aria-selected', String(b === btn));
+    });
+    renderDemo(btn.dataset.demo);
+  };
+});
+renderDemo('kedit');
+
+// If the local Aether server is running, surface the active project and recent projects for one-click launch.
+fetch('/api/state').then(r => r.ok ? r.json() : null).then(st => {
+  if (!st || !st.name) return;
+  const cta = document.getElementById('launchStudioBtn');
+  if (cta) cta.textContent = `Continue ${st.name} \u2192`;
+  const recents = (st.recents || []).slice(0, 4);
+  if (!recents.length) return;
+  const bar = document.getElementById('recentBar');
+  const label = document.createElement('span');
+  label.textContent = 'Jump to project:';
+  bar.append(label);
+  for (const p of recents) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'recent-chip';
+    btn.textContent = p.split('/').pop();
+    btn.title = p;
+    btn.onclick = async () => {
+      await fetch('/api/project', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: p }),
+      }).catch(() => {});
+      location.href = '/studio';
+    };
+    bar.append(btn);
+  }
+  bar.hidden = false;
+}).catch(() => {});
+
+if (navigator.userAgent.includes('AetherDesktop')) {
+  document.body.classList.add('desktop-mac');
+  const nav = document.querySelector('.nav');
+  if (nav) {
+    const isInteractive = (el) => !!el?.closest('button, a, input, select, textarea, label');
+    nav.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.detail > 1 || isInteractive(e.target)) return;
+      window.ipc?.postMessage('drag');
+    });
+    nav.addEventListener('dblclick', (e) => {
+      if (isInteractive(e.target)) return;
+      window.ipc?.postMessage('titlebar-dblclick');
+    });
+  }
+  let ipcSeq = 0;
+  const ipcPending = new Map();
+  const ipcCall = (msgBuilder) => new Promise((resolve) => {
+    const id = `l${++ipcSeq}`;
+    ipcPending.set(id, resolve);
+    window.ipc?.postMessage(msgBuilder(id));
+  });
+
+  window.__aetherDesktop = {
+    _resolve(id, value) {
+      const fn = ipcPending.get(id);
+      if (fn) { ipcPending.delete(id); fn(value); }
+    },
+    pickFolder: () => ipcCall((id) => `pick-folder:${id}`),
+    async onMenu(action) {
+      if (action === 'select-all') { document.execCommand('selectAll'); return; }
+      if (action === 'open-project') {
+        const chosen = await this.pickFolder();
+        if (chosen) return this.openPath(chosen, null);
+        return;
+      }
+      if (['new-project', 'new-file', 'prefs', 'palette', 'shortcuts', 'go-to-file'].includes(action)) {
+        location.href = '/studio';
+      }
+    },
+    async openPath(projectDir, fileName) {
+      if (!projectDir) return;
+      await fetch('/api/project', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: projectDir }),
+      }).catch(() => {});
+      window.ipc?.postMessage('recents-changed');
+      if (fileName) {
+        try { sessionStorage.setItem('aether:openFile', fileName); } catch {}
+      }
+      location.href = '/studio';
+    },
+  };
+  window.ipc?.postMessage(`theme:${document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}`);
+  window.ipc?.postMessage('ready');
+}
+</script>
+</body>
+</html>

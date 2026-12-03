@@ -25,6 +25,7 @@ case "$(uname -s)" in
     mkdir -p "$APP/Contents/MacOS"
     cp "$BIN" "$APP/Contents/MacOS/aether"
     payload "$APP/Contents/Resources"
+    [ -f "$ROOT/desktop/Aether.icns" ] && cp "$ROOT/desktop/Aether.icns" "$APP/Contents/Resources/Aether.icns"
     cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -36,9 +37,38 @@ case "$(uname -s)" in
   <key>CFBundleVersion</key><string>0.1.0</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleExecutable</key><string>aether</string>
+  <key>CFBundleIconFile</key><string>Aether</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>LaTeX Document</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>tex</string>
+        <string>ltx</string>
+        <string>bib</string>
+        <string>cls</string>
+        <string>sty</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>LaTeX Project Folder</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.folder</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST
