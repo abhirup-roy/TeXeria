@@ -5,6 +5,7 @@ edition = "2021"
 description = "Native desktop shell (tao + wry) for Aether, a local LaTeX editorial studio."
 license = "MIT"
 authors = ["Abhirup Roy"]
+repository = "https://github.com/abhirup-roy/aether-latex"
 
 [[bin]]
 name = "aether"

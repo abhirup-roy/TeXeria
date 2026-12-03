@@ -9,6 +9,7 @@
   </p>
 
   <p>
+    <a href="https://github.com/abhirup-roy/aether-latex/actions/workflows/ci.yml"><img src="https://github.com/abhirup-roy/aether-latex/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/license-MIT-34D399?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/node-%3E%3D24.2-34D399?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 24.2" />
     <img src="https://img.shields.io/badge/runtime_deps-0-7C8CFF?style=flat-square" alt="Zero Runtime Dependencies" />
@@ -79,7 +80,7 @@ node server.js ~/Documents/thesis
 
 ### Build or Install the Native Desktop App
 
-Pre-built **macOS (`.dmg`)** and **Windows (`.zip`)** desktop bundles are published on **GitHub Releases** for every version tag:
+Pre-built **macOS (`.dmg`)** and **Windows (`.zip`)** desktop bundles are published on **[GitHub Releases](https://github.com/abhirup-roy/aether-latex/releases)** for every version tag:
 
 - **macOS:** Drag `Aether.app` into **Applications**, then clear Gatekeeper quarantine once (builds are ad-hoc signed, not Apple-notarized):
   ```bash

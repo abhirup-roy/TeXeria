@@ -28,7 +28,9 @@ use objc::{
 
 use crate::{menu, recents};
 
-const NS_NOT_FOUND: NSUInteger = NSUInteger::MAX;
+// In Apple's Foundation headers, NSNotFound is NSIntegerMax (i64::MAX on 64-bit),
+// NOT NSUInteger::MAX. Using NSUInteger::MAX made every word fail the != check.
+const NS_NOT_FOUND: NSUInteger = NSInteger::MAX as NSUInteger;
 const NS_MODAL_RESPONSE_OK: NSInteger = 1;
 
 unsafe fn nsstring(s: &str) -> id {
@@ -155,7 +157,7 @@ pub fn spell_check(words: &[&str]) -> Vec<String> {
             }
             let ns_word = nsstring(word);
             let range: NSRange = msg_send![checker, checkSpellingOfString: ns_word startingAt: 0 as NSInteger];
-            if range.location != NS_NOT_FOUND {
+            if range.location != NS_NOT_FOUND && range.length > 0 {
                 unknown.push(word.to_string());
             }
         }
@@ -271,6 +273,37 @@ pub fn install_dock_menu() {
             sel!(applicationDockMenu:),
             application_dock_menu as *const c_void,
             types,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spell_check_accepts_real_words_and_flags_misspellings() {
+        let words = ["hello", "world", "document", "section", "zxcvqwerasdf"];
+        let unknown = spell_check(&words);
+        assert!(
+            !unknown.contains(&"hello".to_string()),
+            "valid word 'hello' was flagged: {unknown:?}"
+        );
+        assert!(
+            !unknown.contains(&"world".to_string()),
+            "valid word 'world' was flagged: {unknown:?}"
+        );
+        assert!(
+            !unknown.contains(&"document".to_string()),
+            "valid word 'document' was flagged: {unknown:?}"
+        );
+        assert!(
+            !unknown.contains(&"section".to_string()),
+            "valid word 'section' was flagged: {unknown:?}"
+        );
+        assert!(
+            unknown.contains(&"zxcvqwerasdf".to_string()),
+            "nonsense word was not flagged: {unknown:?}"
         );
     }
 }

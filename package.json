@@ -6,6 +6,14 @@
   "type": "module",
   "license": "MIT",
   "author": "Abhirup Roy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abhirup-roy/aether-latex.git"
+  },
+  "homepage": "https://github.com/abhirup-roy/aether-latex#readme",
+  "bugs": {
+    "url": "https://github.com/abhirup-roy/aether-latex/issues"
+  },
   "keywords": [
     "latex",
     "tex",
