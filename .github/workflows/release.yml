@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  macos-dmg:
+    name: Build macOS DMG (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('desktop/Cargo.lock') }}
+
+      - name: Run unit tests
+        run: |
+          npm run selftest
+          node --test tests/unit.test.js
+
+      - name: Build Aether.app and DMG
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          chmod +x desktop/bundle.sh
+          ./desktop/bundle.sh --dmg --version="${TAG}"
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: Aether-*-macos-*.dmg
+
+  windows-zip:
+    name: Build Windows ZIP (x86_64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('desktop/Cargo.lock') }}
+
+      - name: Build Windows binary and package ZIP
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cargo build --release --manifest-path desktop/Cargo.toml
+          $stage = "Aether-$env:TAG-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "desktop/target/release/aether.exe" "$stage/"
+          Copy-Item "server.js" "$stage/"
+          Copy-Item -Recurse "public" "$stage/public"
+          Compress-Archive -Path "$stage/*" -DestinationPath "$stage.zip" -Force
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: Aether-*-windows-*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [macos-dmg, windows-zip]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: |
+          sha256sum Aether-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          ### Installation
+
+          **Prerequisites (all platforms):** **Node.js 24.2+** and a TeX distribution (**MacTeX / TeX Live / MiKTeX** with `latexmk` and `synctex`).
+
+          #### macOS (Apple Silicon)
+          1. Download `Aether-*-macos-arm64.dmg` and drag **Aether.app** into **Applications**.
+          2. Because this open-source build is ad-hoc signed (not Apple-notarized), clear Gatekeeper quarantine once before first launch:
+             ```bash
+             xattr -cr /Applications/Aether.app
+             ```
+
+          #### Windows (x86_64)
+          1. Download and extract `Aether-*-windows-x86_64.zip`, then launch `aether.exe` (uses Windows' built-in Edge WebView2).
+          2. If Windows SmartScreen warns on first launch (unsigned open-source binary), click **More info → Run anyway**.
+
+          Verify download integrity against `SHA256SUMS.txt`.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Aether ${TAG}" \
+              --notes "$NOTES" \
+              --generate-notes
+          fi

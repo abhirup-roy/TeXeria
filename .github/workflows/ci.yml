@@ -19,9 +19,24 @@ jobs:
       - name: Run unit tests
         run: node --test tests/unit.test.js
 
-  desktop-check:
+  desktop-check-macos:
     name: Rust Desktop Shell (macOS)
     runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('desktop/Cargo.lock') }}
+      - name: Check desktop crate
+        run: cargo check --manifest-path desktop/Cargo.toml
+
+  desktop-check-windows:
+    name: Rust Desktop Shell (Windows)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

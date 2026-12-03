@@ -77,12 +77,21 @@ node server.js ~/Documents/thesis
 >
 > Visit `http://localhost:4711/` for the landing page, or `http://localhost:4711/studio` to jump straight into the editor.
 
-### Build the Native Desktop App
+### Build or Install the Native Desktop App
+
+Pre-built **macOS (`.dmg`)** and **Windows (`.zip`)** desktop bundles are published on **GitHub Releases** for every version tag:
+
+- **macOS:** Drag `Aether.app` into **Applications**, then clear Gatekeeper quarantine once (builds are ad-hoc signed, not Apple-notarized):
+  ```bash
+  xattr -cr /Applications/Aether.app
+  ```
+- **Windows:** Extract the `.zip` and run `aether.exe` (uses Windows' built-in Edge WebView2; click **More info → Run anyway** on SmartScreen if prompted).
+
+Or build locally from source:
 
 ```bash
-./desktop/bundle.sh
-# macOS          → ./Aether.app
-# Linux/Windows  → ./dist/ (binary + bundled server.js & public/)
+./desktop/bundle.sh          # macOS → ./Aether.app | Linux/Windows → ./dist/
+./desktop/bundle.sh --dmg    # macOS → ./Aether.app + compressed .dmg installer
 ```
 
 ---

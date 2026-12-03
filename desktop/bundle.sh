@@ -1,12 +1,27 @@
 #!/bin/bash
-# Builds the desktop app. macOS gets Aether.app; Linux and Windows get a dist/
-# folder holding the binary next to its Node payload.
+# Builds the desktop app. macOS gets Aether.app (and optionally a .dmg with --dmg);
+# Linux and Windows get a dist/ folder holding the binary next to its Node payload.
 #
 # Either way the payload (server.js + public/) sits beside the executable, which is
 # where app_dir() in main.rs looks for it.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
+
+MAKE_DMG=0
+VERSION="${AETHER_VERSION:-}"
+for arg in "$@"; do
+  case "$arg" in
+    --dmg) MAKE_DMG=1 ;;
+    --version=*) VERSION="${arg#--version=}" ;;
+    *) echo "usage: $0 [--dmg] [--version=vX.Y.Z]" >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "$VERSION" ]; then
+  VERSION="v$(node -p "require('$ROOT/package.json').version" 2>/dev/null || echo "0.1.0")"
+fi
+BUNDLE_VER="${VERSION#v}"
 
 cargo build --release
 BIN="target/release/aether"
@@ -34,8 +49,8 @@ case "$(uname -s)" in
   <key>CFBundleName</key><string>Aether</string>
   <key>CFBundleDisplayName</key><string>Aether</string>
   <key>CFBundleIdentifier</key><string>dev.aether.editor</string>
-  <key>CFBundleVersion</key><string>0.1.0</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>${BUNDLE_VER}</string>
+  <key>CFBundleShortVersionString</key><string>${BUNDLE_VER}</string>
   <key>CFBundleExecutable</key><string>aether</string>
   <key>CFBundleIconFile</key><string>Aether</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -72,7 +87,24 @@ case "$(uname -s)" in
 </dict>
 </plist>
 PLIST
+
+    # Ad-hoc sign so macOS preserves local app identity and permissions.
+    if command -v codesign >/dev/null 2>&1; then
+      codesign --force --deep --sign - "$APP"
+    fi
     echo "built $APP"
+
+    if [ "$MAKE_DMG" -eq 1 ]; then
+      ARCH="$(uname -m)"
+      DMG="$ROOT/Aether-${VERSION}-macos-${ARCH}.dmg"
+      STAGE="$(mktemp -d)"
+      trap 'rm -rf "$STAGE"' EXIT
+      cp -R "$APP" "$STAGE/"
+      ln -s /Applications "$STAGE/Applications"
+      rm -f "$DMG"
+      hdiutil create -volname "Aether" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+      echo "built $DMG"
+    fi
     ;;
   *)
     # Linux needs libwebkit2gtk-4.1-dev at build time; Windows uses WebView2.

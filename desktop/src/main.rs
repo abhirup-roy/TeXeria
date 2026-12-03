@@ -4,6 +4,8 @@
 // NSSavePanel sheets, NSSpellChecker, theme-synced NSAppearance, unsaved dirty dot
 // + safe quit flush, OS-level Finder drag-and-drop, native downloads, and Finder Open-With.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -93,6 +95,7 @@ fn app_dir() -> PathBuf {
 
 /// Finder-launched macOS apps do not inherit shell PATH. Augment with standard
 /// Homebrew, MacTeX, and user-local tool locations so node, latexmk, and claude resolve.
+#[cfg(not(target_os = "windows"))]
 fn enriched_path() -> String {
     let current = env::var("PATH").unwrap_or_default();
     let home = env::var("HOME").unwrap_or_default();
@@ -108,6 +111,11 @@ fn enriched_path() -> String {
         parts.push(current);
     }
     parts.join(":")
+}
+
+#[cfg(target_os = "windows")]
+fn enriched_path() -> String {
+    env::var("PATH").unwrap_or_default()
 }
 
 fn server_up(port: u16) -> bool {
@@ -133,6 +141,12 @@ fn start_server(dir: &Path, port: u16, project: Option<&Path>, reuse_existing: b
         .env("PORT", port.to_string());
     if let Some(proj) = project {
         cmd.env("AETHER_PROJECT", proj);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let child = cmd
         .spawn()
