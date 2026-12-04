@@ -41,6 +41,8 @@
   <symbol id="i-spread" viewBox="0 0 16 16"><rect x="1.8" y="3" width="5.4" height="10" rx="1"/><rect x="8.8" y="3" width="5.4" height="10" rx="1"/></symbol>
   <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.6 10.6 13.6 13.6"/></symbol>
   <symbol id="i-chevrons" viewBox="0 0 16 16"><path d="M5.2 6.2 8 3.4l2.8 2.8M5.2 9.8 8 12.6l2.8-2.8"/></symbol>
+  <symbol id="i-lint" viewBox="0 0 16 16"><path d="M2.6 3.8h10.8M5.4 7h8M5.4 10.2h8M2.6 13.4h10.8"/><path d="M2.4 7l1.5 1.6-1.5 1.6"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 16 16"><circle cx="4.8" cy="4.8" r="1.7"/><circle cx="11.2" cy="11.2" r="1.7"/><path d="M11.8 3.6 4.2 12.4"/></symbol>
 </defs></svg>
 
 <header class="strip">
@@ -69,6 +71,10 @@
   <div class="ctrls">
     <button class="btn icon bare" id="toggleFocus" aria-label="Toggle focus mode" title="Focus mode (⌘⇧.)" aria-pressed="false">
       <svg class="ico"><use href="#i-focus"/></svg></button>
+    <button class="btn bare btn-labeled" id="lintBtn" type="button" aria-label="Lint and format LaTeX" title="Lint &amp; format LaTeX structure (⌘⇧I)">
+      <svg class="ico"><use href="#i-lint"/></svg><span>Lint</span></button>
+    <button class="btn bare btn-labeled" id="commentBtn" type="button" aria-label="Toggle LaTeX comment" title="Comment / uncomment lines (⌘⌥/)">
+      <svg class="ico"><use href="#i-comment"/></svg><span>Comment</span></button>
     <button class="btn bare btn-labeled" id="toggleAi" aria-label="Toggle assistant" title="Assistant">
       <svg class="ico"><use href="#i-ai"/></svg><span>Assistant</span></button>
     <span class="vdiv" aria-hidden="true"></span>
@@ -89,10 +95,10 @@
       <option value="lualatex">LuaLaTeX</option>
     </select>
     <span class="viewswap" role="group" aria-label="Visible pane">
-      <button class="btn" id="viewSource" aria-pressed="true">Source</button>
-      <button class="btn" id="viewPdf" aria-pressed="false">PDF</button>
+      <button class="btn" id="viewSource" aria-pressed="true" title="Show LaTeX source pane">Source</button>
+      <button class="btn" id="viewPdf" aria-pressed="false" title="Show compiled PDF preview">PDF</button>
     </span>
-    <button class="btn go" id="compile">Compile <kbd>⌘S</kbd></button>
+    <button class="btn go" id="compile" title="Save &amp; compile document (⌘S)">Compile <kbd>⌘S</kbd></button>
   </div>
 </header>
 
@@ -100,10 +106,10 @@
   <aside class="pane side" id="side" aria-label="Files and history">
     <div class="grip" id="sideGrip" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" tabindex="0"></div>
     <div class="side-tabs">
-      <button class="side-tab on" data-tab="files">Files</button>
-      <button class="side-tab" data-tab="outline">Outline</button>
-      <button class="side-tab" data-tab="history">History</button>
-      <button class="side-tab" data-tab="notes">Notes<span class="count" id="notesCount"></span></button>
+      <button class="side-tab on" data-tab="files" title="Browse project files">Files</button>
+      <button class="side-tab" data-tab="outline" title="Document outline &amp; word counts">Outline</button>
+      <button class="side-tab" data-tab="history" title="Revision snapshots &amp; diffs">History</button>
+      <button class="side-tab" data-tab="notes" title="Margin comments &amp; notes">Notes<span class="count" id="notesCount"></span></button>
     </div>
     <div class="side-bar" id="searchWrap">
       <div class="side-search">
@@ -129,7 +135,7 @@
     <div class="side-body" id="history" hidden></div>
     <div class="side-body" id="notes" hidden aria-label="Comments"></div>
     <div class="projbar-wrap">
-      <button class="projbar" id="projBar" aria-haspopup="menu" aria-label="Project: switch, create, upload or reveal">
+      <button class="projbar" id="projBar" aria-haspopup="menu" aria-label="Project: switch, create, upload or reveal" title="Switch, create, upload, or reveal project folder">
         <span class="projbar-badge" aria-hidden="true"><svg class="ico"><use href="#i-folder"/></svg></span>
         <span class="projbar-text"><b id="projBarName">—</b><span id="projBarPath"></span></span>
         <svg class="ico chevrons" aria-hidden="true"><use href="#i-chevrons"/></svg>
@@ -164,8 +170,8 @@
         <b id="assetName"></b>
         <span class="asset-meta" id="assetMeta"></span>
         <span class="grow"></span>
-        <button class="btn" type="button" id="assetInsert">Insert \includegraphics</button>
-        <button class="btn go" type="button" id="assetClose">Back to editor</button>
+        <button class="btn" type="button" id="assetInsert" title="Insert \includegraphics snippet at cursor">Insert \includegraphics</button>
+        <button class="btn go" type="button" id="assetClose" title="Return to the LaTeX editor">Back to editor</button>
       </div>
       <div class="asset-stage" id="assetStage"></div>
     </div>
@@ -175,8 +181,8 @@
         <input id="kprompt" autocomplete="off" spellcheck="false"
                placeholder="Rewrite the selection…" aria-label="Instruction for Claude">
         <span class="kstate" id="kstate" aria-live="polite"></span>
-        <button class="btn" type="button" id="kcancel">Esc</button>
-        <button class="btn go" type="submit" id="kgo">Ask</button>
+        <button class="btn" type="button" id="kcancel" title="Cancel inline edit (Esc)">Esc</button>
+        <button class="btn go" type="submit" id="kgo" title="Send edit instruction to assistant (↵)">Ask</button>
       </form>
       <div class="khint" id="khint"></div>
     </div>
@@ -210,13 +216,13 @@
       <span class="pdffind">
         <input id="pdfFind" placeholder="Find in PDF" spellcheck="false" autocomplete="off" aria-label="Find in PDF">
         <span id="pdfFindCount" aria-live="polite"></span>
-        <button class="btn icon bare" id="pdfPrev" aria-label="Previous match"><svg class="ico"><use href="#i-up"/></svg></button>
-        <button class="btn icon bare" id="pdfNext" aria-label="Next match"><svg class="ico"><use href="#i-down"/></svg></button>
+        <button class="btn icon bare" id="pdfPrev" aria-label="Previous match" title="Previous PDF match (⇧↵)"><svg class="ico"><use href="#i-up"/></svg></button>
+        <button class="btn icon bare" id="pdfNext" aria-label="Next match" title="Next PDF match (↵)"><svg class="ico"><use href="#i-down"/></svg></button>
       </span>
       <span class="grow"></span>
       <span id="pageLabel"><input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Go to page" value="—"><span id="pageTotal"></span></span>
       <button class="btn icon bare" id="pdfOpts" aria-label="PDF view options" title="View options"><svg class="ico"><use href="#i-dots"/></svg></button>
-      <a class="btn icon bare" id="download" download aria-label="Download PDF"><svg class="ico"><use href="#i-save"/></svg></a>
+      <a class="btn icon bare" id="download" download aria-label="Download PDF" title="Download compiled PDF"><svg class="ico"><use href="#i-save"/></svg></a>
     </div>
     <div class="build-progress" id="buildProgress" aria-hidden="true"></div>
     <nav class="pdftoc" id="pdfToc" hidden aria-label="Document contents"></nav>
@@ -225,7 +231,7 @@
         <div class="empty-icon"><svg class="ico"><use href="#i-doc"/></svg></div>
         <div class="empty-title">Preview ready when you are</div>
         <p class="empty-sub">Press <kbd>⌘S</kbd> or click below to typeset your document.</p>
-        <button class="btn go" id="emptyCompile" type="button">Compile Document <kbd>⌘S</kbd></button>
+        <button class="btn go" id="emptyCompile" type="button" title="Save &amp; compile document (⌘S)">Compile Document <kbd>⌘S</kbd></button>
       </div>
     </div>
   </section>
@@ -238,7 +244,7 @@
       <button class="btn bare" id="clearChat" title="Start a new conversation">New chat</button></div>
     <div class="chat-wrap">
       <div class="chat" id="chat" role="log" aria-live="polite"></div>
-      <button class="btn jump-bottom" id="chatJump" type="button" hidden aria-label="Jump to latest message">↓ Latest</button>
+      <button class="btn jump-bottom" id="chatJump" type="button" hidden aria-label="Jump to latest message" title="Jump to latest message">↓ Latest</button>
     </div>
     <div class="slash" id="slash" role="listbox" aria-label="Commands and files" hidden></div>
     <form class="ask" id="ask">
@@ -268,7 +274,7 @@
           <label class="btn auto-pill" id="agentWrap" title="Let the assistant read and edit the project's files itself. Each turn is snapshotted to History first. Claude and Antigravity get file tools only (no shell or network); Codex gets a sandboxed shell that can write inside the project, with no network.">
             <input type="checkbox" id="aiAgent"><span class="switch-dot" aria-hidden="true"></span>Agent</label>
           <span class="grow"></span>
-          <button class="btn go" type="submit" id="askSend">Send <kbd>↵</kbd></button>
+          <button class="btn go" type="submit" id="askSend" title="Send message to assistant (↵)">Send <kbd>↵</kbd></button>
         </div>
       </div>
     </form>
@@ -280,9 +286,9 @@
     <h2 id="revLabel">Revision</h2>
     <pre class="diff-view" id="revDiff"></pre>
     <div class="row"><span class="hint" id="revHint"></span>
-      <span class="btns"><button class="btn" id="revCancel">Close</button>
+      <span class="btns"><button class="btn" id="revCancel" title="Close revision preview">Close</button>
       <button class="btn" id="revLatexdiff" title="Compile a redline PDF comparing this revision to the current document">Compare PDF (latexdiff)</button>
-      <button class="btn go" id="revRestore">Restore this version</button></span></div>
+      <button class="btn go" id="revRestore" title="Restore the document to this snapshot">Restore this version</button></span></div>
   </div>
 </div>
 
@@ -292,8 +298,8 @@
     <p><b id="conflictFile"></b> was modified by something else — another window, or an
       editor outside Aether. Your unsaved changes are still in the editor.</p>
     <div class="row"><span class="hint">A snapshot is taken before overwriting.</span>
-      <span class="btns"><button class="btn" id="conflictTheirs">Reload from disk</button>
-      <button class="btn go" id="conflictMine">Keep my version</button></span></div>
+      <span class="btns"><button class="btn" id="conflictTheirs" title="Discard editor buffer and reload from disk">Reload from disk</button>
+      <button class="btn go" id="conflictMine" title="Overwrite disk file with your editor version">Keep my version</button></span></div>
   </div>
 </div>
 
@@ -303,9 +309,9 @@
     <input id="projectPath" placeholder="~/Documents/thesis" autocomplete="off" spellcheck="false">
     <div class="recents" id="recents"></div>
     <div class="row"><span class="hint">Any folder with .tex files in it</span>
-      <span class="btns"><button class="btn" id="projectBrowse">Browse…</button>
-      <button class="btn" id="projectCancel">Cancel</button>
-      <button class="btn go" id="projectOpen">Open</button></span></div>
+      <span class="btns"><button class="btn" id="projectBrowse" title="Choose a project folder from Finder">Browse…</button>
+      <button class="btn" id="projectCancel" title="Cancel switching project">Cancel</button>
+      <button class="btn go" id="projectOpen" title="Open the selected project folder">Open</button></span></div>
   </div>
 </div>
 
@@ -323,15 +329,15 @@
     <p id="dlgMsg" hidden></p>
     <input id="dlgInput" hidden autocomplete="off" spellcheck="false">
     <div class="row"><span class="hint" id="dlgHint"></span>
-      <span class="btns"><button class="btn" type="button" id="dlgCancel">Cancel</button>
-      <button class="btn go" type="submit" id="dlgOk">OK</button></span></div>
+      <span class="btns"><button class="btn" type="button" id="dlgCancel" title="Cancel (Esc)">Cancel</button>
+      <button class="btn go" type="submit" id="dlgOk" title="Confirm (↵)">OK</button></span></div>
   </form>
 </div>
 
 <div class="modal" id="prefs" hidden role="dialog" aria-modal="true" aria-labelledby="prefsTitle">
   <div class="card prefs-card">
     <div class="row"><h2 id="prefsTitle">Preferences</h2>
-      <button class="btn icon bare" id="prefsClose" aria-label="Close preferences"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="prefsClose" aria-label="Close preferences" title="Close preferences (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="prefs-grid">
       <div class="pref-row">
         <div><b>Appearance</b><span>Obsidian dark or warm archival paper</span></div>
@@ -369,27 +375,27 @@
       </div>
       <div class="pref-row">
         <div><b>PDF spread layout</b><span>Side-by-side pages for checking breaks</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefSpread"><span class="switch-dot" aria-hidden="true"></span>Two-page</label>
+        <label class="btn auto-pill" title="Toggle side-by-side two-page PDF view"><input type="checkbox" id="prefSpread"><span class="switch-dot" aria-hidden="true"></span>Two-page</label>
       </div>
       <div class="pref-row">
         <div><b>Dark PDF pages</b><span>Invert paper luminance in dark mode</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefInvert"><span class="switch-dot" aria-hidden="true"></span>Dark pages</label>
+        <label class="btn auto-pill" title="Invert PDF page luminance in dark mode"><input type="checkbox" id="prefInvert"><span class="switch-dot" aria-hidden="true"></span>Dark pages</label>
       </div>
       <div class="pref-row">
         <div><b>Ambient motion</b><span>Reactive floating dots and glass highlights</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefAmbient"><span class="switch-dot" aria-hidden="true"></span>Ambient</label>
+        <label class="btn auto-pill" title="Toggle ambient background particles"><input type="checkbox" id="prefAmbient"><span class="switch-dot" aria-hidden="true"></span>Ambient</label>
       </div>
       <div class="pref-row">
         <div><b>Draft compile mode</b><span>Fast layout passes (skips image decoding)</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefDraft"><span class="switch-dot" aria-hidden="true"></span>Draft</label>
+        <label class="btn auto-pill" title="Compile in fast draft mode without image decoding"><input type="checkbox" id="prefDraft"><span class="switch-dot" aria-hidden="true"></span>Draft</label>
       </div>
       <div class="pref-row">
         <div><b>Live math preview</b><span>Typeset display equations below the cursor as you type</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefLiveMath"><span class="switch-dot" aria-hidden="true"></span>Live math</label>
+        <label class="btn auto-pill" title="Preview display math inline below cursor"><input type="checkbox" id="prefLiveMath"><span class="switch-dot" aria-hidden="true"></span>Live math</label>
       </div>
       <div class="pref-row">
         <div><b>Vim keymap</b><span>Normal/Insert modal navigation in the editor</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="prefVim"><span class="switch-dot" aria-hidden="true"></span>Vim</label>
+        <label class="btn auto-pill" title="Enable Vim modal editing keybindings"><input type="checkbox" id="prefVim"><span class="switch-dot" aria-hidden="true"></span>Vim</label>
       </div>
       <div class="pref-row">
         <div><b>Page limit target</b><span>Optional page budget for papers &amp; submissions</span></div>
@@ -397,18 +403,18 @@
       </div>
       <div class="pref-row">
         <div><b>Shell-escape</b><span>Allow packages like minted (project only)</span></div>
-        <button class="btn" type="button" id="prefShell">Off</button>
+        <button class="btn" type="button" id="prefShell" title="Toggle --shell-escape for this project">Off</button>
       </div>
     </div>
     <div class="row"><span class="hint">Press <kbd>⌘/</kbd> anytime for keyboard shortcuts</span>
-      <span class="btns"><button class="btn go" id="prefsDone">Done</button></span></div>
+      <span class="btns"><button class="btn go" id="prefsDone" title="Close preferences">Done</button></span></div>
   </div>
 </div>
 
 <div class="modal" id="shortcuts" hidden role="dialog" aria-modal="true" aria-labelledby="scTitle">
   <div class="card sc-card">
     <div class="row"><h2 id="scTitle">Keyboard Shortcuts</h2>
-      <button class="btn icon bare" id="scClose" aria-label="Close shortcuts"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="scClose" aria-label="Close shortcuts" title="Close shortcuts (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="sc-cols">
       <div class="sc-group">
         <h3>Navigation &amp; View</h3>
@@ -429,6 +435,7 @@
         <div class="sc-row"><span>Select next occurrence</span><kbd>⌘D</kbd></div>
         <div class="sc-row"><span>Go to definition</span><kbd>⌘-click</kbd></div>
         <div class="sc-row"><span>Format document</span><kbd>⌘⇧I</kbd></div>
+        <div class="sc-row"><span>Comment / uncomment lines</span><kbd>⌘⌥/</kbd></div>
         <div class="sc-row"><span>Add citation (DOI / arXiv)</span><kbd>⌘⇧B</kbd></div>
       </div>
       <div class="sc-group">
@@ -446,16 +453,16 @@
 <div class="modal" id="bibModal" hidden role="dialog" aria-modal="true" aria-labelledby="bibTitle">
   <div class="card wide">
     <div class="row"><h2 id="bibTitle">Citations &amp; Bibliography</h2>
-      <button class="btn icon bare" id="bibClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="bibClose" aria-label="Close" title="Close citations dialog (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <form class="bib-form" id="bibForm">
       <input id="bibQuery" placeholder="Paste DOI (10.1145/…), arXiv ID (2401.12345), URL, or paper title…" autocomplete="off" spellcheck="false" aria-label="DOI, arXiv ID, or title">
-      <button class="btn go" type="submit" id="bibResolveBtn">Add &amp; Cite</button>
+      <button class="btn go" type="submit" id="bibResolveBtn" title="Resolve citation, add to .bib, and insert \cite{}">Add &amp; Cite</button>
     </form>
     <div class="row">
       <span class="hint" id="bibHint">Resolves via Crossref / arXiv, deduplicates, and inserts \cite{key}.</span>
       <span class="btns">
-        <button class="btn" type="button" id="bibZoteroBtn">Sync Zotero…</button>
-        <button class="btn" type="button" id="bibAuditBtn">Audit Citations</button>
+        <button class="btn" type="button" id="bibZoteroBtn" title="Import references from a local Zotero BibTeX file">Sync Zotero…</button>
+        <button class="btn" type="button" id="bibAuditBtn" title="Check for missing, duplicate, or unused citations">Audit Citations</button>
       </span>
     </div>
     <div class="bib-results" id="bibResults"></div>
@@ -465,49 +472,50 @@
 <div class="modal" id="exportModal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
   <div class="card">
     <div class="row"><h2 id="exportTitle">Export Submission Bundle (arXiv / Camera-Ready)</h2>
-      <button class="btn icon bare" id="exportClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="exportClose" aria-label="Close" title="Close export dialog (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="prefs-grid">
       <div class="pref-row"><div><b>Strip TeX comments</b><span>Removes % comments outside verbatim blocks</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="expStrip" checked><span class="switch-dot" aria-hidden="true"></span>Strip</label></div>
+        <label class="btn auto-pill" title="Strip % comments from exported .tex files"><input type="checkbox" id="expStrip" checked><span class="switch-dot" aria-hidden="true"></span>Strip</label></div>
       <div class="pref-row"><div><b>Prune uncited .bib entries</b><span>Keep only cited references (includes .bbl)</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="expPruneBib" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
+        <label class="btn auto-pill" title="Remove uncited entries from exported bibliography"><input type="checkbox" id="expPruneBib" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
       <div class="pref-row"><div><b>Prune unused figures</b><span>Exclude images not referenced by \includegraphics</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="expPruneFig" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
+        <label class="btn auto-pill" title="Exclude unreferenced images from the bundle"><input type="checkbox" id="expPruneFig" checked><span class="switch-dot" aria-hidden="true"></span>Prune</label></div>
       <div class="pref-row"><div><b>Verify standalone compile</b><span>Test-compile staged bundle before zipping</span></div>
-        <label class="btn auto-pill"><input type="checkbox" id="expVerify" checked><span class="switch-dot" aria-hidden="true"></span>Verify</label></div>
+        <label class="btn auto-pill" title="Test-compile the staged bundle before zipping"><input type="checkbox" id="expVerify" checked><span class="switch-dot" aria-hidden="true"></span>Verify</label></div>
     </div>
     <div class="bib-results" id="exportResult"></div>
     <div class="row"><span class="hint" id="exportHint">Produces a clean .zip ready for arXiv or journal upload.</span>
-      <span class="btns"><button class="btn" type="button" id="exportCancel">Close</button>
-      <button class="btn go" type="button" id="exportRun">Build Bundle</button></span></div>
+      <span class="btns"><button class="btn" type="button" id="exportCancel" title="Close export dialog">Close</button>
+      <button class="btn go" type="button" id="exportRun" title="Build and download submission .zip bundle">Build Bundle</button></span></div>
   </div>
 </div>
 
 <div class="modal" id="preflightModal" hidden role="dialog" aria-modal="true" aria-labelledby="preflightTitle">
   <div class="card wide">
     <div class="row"><h2 id="preflightTitle">Pre-Flight Academic Check</h2>
-      <button class="btn icon bare" id="preflightClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="preflightClose" aria-label="Close" title="Close pre-flight check (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="bib-results" id="preflightList"></div>
     <div class="row"><span class="hint" id="preflightHint">Checks TODOs, notation consistency, undefined acronyms, unused floats &amp; figure resolution.</span>
-      <span class="btns"><button class="btn" type="button" id="preflightRefresh">Re-run</button>
-      <button class="btn go" type="button" id="preflightDone">Done</button></span></div>
+      <span class="btns"><button class="btn" type="button" id="preflightRefresh" title="Re-run pre-flight checks on project">Re-run</button>
+      <button class="btn go" type="button" id="preflightDone" title="Close pre-flight check">Done</button></span></div>
   </div>
 </div>
 
 <div class="modal" id="agentDiffModal" hidden role="dialog" aria-modal="true" aria-labelledby="agentDiffTitle">
   <div class="card wide">
     <div class="row"><h2 id="agentDiffTitle">Review Agent Changes</h2>
-      <button class="btn icon bare" id="agentDiffClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></div>
+      <button class="btn icon bare" id="agentDiffClose" aria-label="Close" title="Close agent diff review (Esc)"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="bib-results" id="agentDiffList"></div>
     <div class="row"><span class="hint" id="agentDiffHint">Inspect every file the agent modified and revert any file back to the pre-turn snapshot.</span>
-      <span class="btns"><button class="btn danger" type="button" id="agentRevertAll">Revert All</button>
-      <button class="btn go" type="button" id="agentKeepAll">Keep Changes</button></span></div>
+      <span class="btns"><button class="btn danger" type="button" id="agentRevertAll" title="Revert all agent edits to pre-turn snapshot">Revert All</button>
+      <button class="btn go" type="button" id="agentKeepAll" title="Accept all agent edits and close">Keep Changes</button></span></div>
   </div>
 </div>
 
 <div class="toasts" id="toasts" role="region" aria-live="polite" aria-label="Notifications"></div>
 <div class="menu" id="ctxMenu" hidden role="menu"></div>
 <div class="tip" id="tip" hidden role="tooltip"></div>
+<div class="ui-tip" id="uiTip" hidden role="tooltip"></div>
 <div class="peek" id="peek" hidden aria-hidden="true"></div>
 
 <script src="/vendor/codemirror.js"></script>

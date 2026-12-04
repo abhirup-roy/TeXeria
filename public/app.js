@@ -2460,6 +2460,7 @@ cm.setOption('extraKeys', {
   'Cmd-L': 'jumpToLine', 'Ctrl-L': 'jumpToLine',
   'Cmd-Alt-[': (cm) => cm.foldCode(cm.getCursor(), null, 'fold'), 'Ctrl-Alt-[': (cm) => cm.foldCode(cm.getCursor(), null, 'fold'),
   'Cmd-Alt-]': (cm) => cm.foldCode(cm.getCursor(), null, 'unfold'), 'Ctrl-Alt-]': (cm) => cm.foldCode(cm.getCursor(), null, 'unfold'),
+  'Cmd-Alt-/': () => toggleTexComment(), 'Ctrl-Alt-/': () => toggleTexComment(),
 });
 
 document.addEventListener('keydown', (e) => {
@@ -2483,7 +2484,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key === 'b') { e.preventDefault(); $('toggleFiles').click(); }
   if (mod && e.shiftKey && e.code === 'Period') { e.preventDefault(); $('toggleFocus').click(); }
   if (mod && (e.key === ',' || e.key === '<' || (e.shiftKey && e.code === 'Comma'))) { e.preventDefault(); openPrefs(); }
-  if (mod && e.key === '/') { e.preventDefault(); openModal('shortcuts'); }
+  if (mod && !e.altKey && e.key === '/') { e.preventDefault(); openModal('shortcuts'); }
   if (mod && e.key === 's') { e.preventDefault(); compile(); }
   if (mod && e.key === 'k') { e.preventDefault(); openKbar(); }
   if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); findInPdf(); }
@@ -2870,6 +2871,78 @@ cm.getWrapperElement().addEventListener('mousemove', (e) => {
 });
 cm.getWrapperElement().addEventListener('mouseleave', () => { clearTimeout(tipTimer); $('tip').hidden = true; });
 cm.on('keydown', () => { $('tip').hidden = true; });
+
+/* ══ button tooltips ════════════════════════════════════════════ */
+{
+  const uiTip = $('uiTip');
+  const TIP_SEL = 'button, a.btn, label.btn, [role="button"]';
+  let uiTipTimer = null, uiTipTarget = null;
+
+  const restoreTitle = (el) => {
+    if (el?.dataset.tip != null) {
+      el.setAttribute('title', el.dataset.tip);
+      delete el.dataset.tip;
+    }
+  };
+  const hideUiTip = () => {
+    clearTimeout(uiTipTimer);
+    uiTipTimer = null;
+    if (uiTip) uiTip.hidden = true;
+    restoreTitle(uiTipTarget);
+    uiTipTarget = null;
+  };
+  const showUiTip = (el, text) => {
+    if (!uiTip || !el.isConnected || !text) return;
+    uiTip.textContent = '';
+    const m = text.match(/^(.*?)\s+\(([⌘⇧⌥⌃↵←→↑↓.\w,/]+)\)$/);
+    if (m) {
+      uiTip.append(document.createTextNode(m[1]));
+      const k = document.createElement('kbd');
+      k.textContent = m[2];
+      uiTip.append(k);
+    } else {
+      uiTip.textContent = text;
+    }
+    uiTip.hidden = false;
+    const rect = el.getBoundingClientRect();
+    const tr = uiTip.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - tr.width / 2, innerWidth - tr.width - 8));
+    const below = rect.bottom + 8 + tr.height <= innerHeight - 8;
+    const top = below ? rect.bottom + 8 : Math.max(8, rect.top - tr.height - 8);
+    uiTip.style.left = `${left}px`;
+    uiTip.style.top = `${top}px`;
+  };
+  const armUiTip = (el, delay) => {
+    const text = el.getAttribute('title') || el.dataset.tip;
+    if (!text) return;
+    if (uiTipTarget && uiTipTarget !== el) hideUiTip();
+    uiTipTarget = el;
+    if (el.hasAttribute('title')) {
+      el.dataset.tip = text;
+      el.removeAttribute('title');
+    }
+    clearTimeout(uiTipTimer);
+    uiTipTimer = setTimeout(() => showUiTip(el, text), delay);
+  };
+
+  document.addEventListener('pointerover', (e) => {
+    const el = e.target.closest?.(TIP_SEL);
+    if (!el || el === uiTipTarget) return;
+    if (el.hasAttribute('title') || el.dataset.tip) armUiTip(el, 240);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (!uiTipTarget) return;
+    if (!e.relatedTarget || !uiTipTarget.contains(e.relatedTarget)) hideUiTip();
+  });
+  document.addEventListener('focusin', (e) => {
+    const el = e.target.closest?.(TIP_SEL);
+    if (el && el.matches(':focus-visible') && (el.hasAttribute('title') || el.dataset.tip)) armUiTip(el, 80);
+  });
+  document.addEventListener('focusout', hideUiTip);
+  document.addEventListener('pointerdown', hideUiTip, true);
+  document.addEventListener('keydown', hideUiTip, true);
+  window.addEventListener('scroll', hideUiTip, true);
+}
 
 /* ══ label rename ═══════════════════════════════════════════════ */
 // Every file is rewritten on the server. A dry run first, so the author sees how far
@@ -3578,6 +3651,7 @@ const COMMANDS = () => [
   ['Audit citations (Crossref / arXiv)…', '', () => { openBibModal(); runBibAudit(); }],
   ['Sync Zotero bibliography…', '', () => { openBibModal(); runZoteroSync(); }],
   ['Format document (indent & align tables)', '⌘⇧I', formatDocument],
+  ['Comment / uncomment lines', '⌘⌥/', toggleTexComment],
   ['Align table / align columns', '', alignTableSelection],
   ['Convert CSV/TSV selection to booktabs table', '', convertSelectionToTable],
   ['Pre-flight academic check…', '', openPreflightModal],
@@ -4253,21 +4327,67 @@ if ($('prefPageTarget')) $('prefPageTarget').onchange = (e) => setPageTarget(e.t
 
 /* ── Format document & tables ── */
 async function formatDocument() {
+  const btn = $('lintBtn');
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
   const cur = cm.getCursor();
   const scroll = cm.getScrollInfo();
-  setStatus('formatting…', 'busy');
+  setStatus('linting…', 'busy');
   try {
-    const { text, engine } = await api('POST', '/api/format', { text: cm.getValue() });
-    if (text !== cm.getValue()) {
+    const prev = cm.getValue();
+    const { text, engine } = await api('POST', '/api/format', { text: prev });
+    const changed = text !== prev;
+    if (changed) {
       cm.operation(() => {
         cm.replaceRange(text, { line: 0, ch: 0 }, { line: cm.lastLine(), ch: cm.getLine(cm.lastLine()).length });
         cm.setCursor({ line: Math.min(cur.line, cm.lastLine()), ch: cur.ch });
         cm.scrollTo(scroll.left, scroll.top);
       });
+    } else if (!state.dirty) {
+      runLint();
     }
-    setStatus(`formatted (${engine})`, 'ok');
+    setStatus(changed ? `linted & formatted (${engine})` : `already clean (${engine})`, 'ok');
   } catch (e) { setStatus(e.message, 'err'); }
+  finally { if (btn) btn.disabled = false; }
 }
+if ($('lintBtn')) $('lintBtn').onclick = formatDocument;
+
+function toggleTexComment() {
+  const lineSet = new Set();
+  for (const sel of cm.listSelections()) {
+    const from = sel.from(), to = sel.to();
+    const endLine = (to.line > from.line && to.ch === 0) ? to.line - 1 : to.line;
+    for (let ln = from.line; ln <= endLine; ln++) lineSet.add(ln);
+  }
+  const lines = [...lineSet].sort((a, b) => a - b);
+  if (!lines.length) return;
+  const nonEmpty = lines.filter(ln => cm.getLine(ln).trim() !== '');
+  const targets = nonEmpty.length ? nonEmpty : lines;
+  const uncommenting = targets.every(ln => /^\s*%/.test(cm.getLine(ln)));
+
+  cm.operation(() => {
+    if (uncommenting) {
+      for (const ln of targets) {
+        const text = cm.getLine(ln);
+        const m = text.match(/^(\s*)(% ?)/);
+        if (m) cm.replaceRange('', { line: ln, ch: m[1].length }, { line: ln, ch: m[1].length + m[2].length });
+      }
+    } else {
+      const minIndent = nonEmpty.length
+        ? Math.min(...nonEmpty.map(ln => cm.getLine(ln).match(/^\s*/)[0].length))
+        : 0;
+      for (const ln of targets) {
+        const text = cm.getLine(ln);
+        const ch = text.trim() === '' ? 0 : Math.min(minIndent, text.length);
+        cm.replaceRange('% ', { line: ln, ch });
+      }
+    }
+  });
+  cm.focus();
+  const n = targets.length;
+  setStatus(`${uncommenting ? 'uncommented' : 'commented'} ${n} line${n === 1 ? '' : 's'}`, 'ok');
+}
+if ($('commentBtn')) $('commentBtn').onclick = toggleTexComment;
 
 async function alignTableSelection() {
   let from = cm.getCursor('from'), to = cm.getCursor('to');
@@ -4722,6 +4842,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.shiftKey && k === 'b') { e.preventDefault(); openBibModal(); }
   else if (e.shiftKey && k === 'i') { e.preventDefault(); formatDocument(); }
+  else if (e.altKey && e.code === 'Slash') { e.preventDefault(); toggleTexComment(); }
   else if (!e.shiftKey && !e.altKey && k === 'd' && cm.hasFocus()) { e.preventDefault(); selectNextOccurrence(cm); }
 });
 

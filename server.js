@@ -1238,7 +1238,9 @@ function alignLatexTable(lines) {
   });
 }
 
-// Zero-dependency LaTeX formatter: environment indentation + & column alignment + whitespace cleanup.
+// Zero-dependency LaTeX formatter: environment & display-math indentation, & column alignment,
+// section/document breathing room, and whitespace cleanup.
+const SECTION_CMD = /^\\(?:part|chapter|section|subsection|subsubsection)\*?(?:\[|\{)/;
 function formatTex(source, { indent = 2 } = {}) {
   const unit = ' '.repeat(indent);
   const rawLines = String(source || '').replace(/\r\n/g, '\n').split('\n');
@@ -1255,6 +1257,14 @@ function formatTex(source, { indent = 2 } = {}) {
     alignEnv = null;
   };
 
+  const prevNonBlank = () => {
+    const arr = alignBuf || out;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i].trim() !== '') return { text: arr[i].trim(), hasBlankAfter: i < arr.length - 1 };
+    }
+    return null;
+  };
+
   for (const raw of rawLines) {
     if (verbatim) {
       out.push(raw);
@@ -1265,17 +1275,40 @@ function formatTex(source, { indent = 2 } = {}) {
     const trimmed = line.trim();
     if (!trimmed) {
       if (alignBuf) alignBuf.push('');
-      else out.push('');
+      else if (out.length > 0) out.push('');
       continue;
     }
     const clean = uncomment(trimmed);
     const endM = clean.match(/^\\end\{([^}]+)\}/);
     const beginM = clean.match(/\\begin\{([^}]+)\}/);
     const endsSameLine = beginM && clean.includes(`\\end{${beginM[1]}}`);
+    const mathOpen = /^\\\[/.test(clean) && !clean.includes('\\]');
+    const mathClose = /^\\\]/.test(clean);
 
     if (endM) {
       if (alignEnv && endM[1] === alignEnv) flushAlign();
       if (endM[1] !== 'document') depth = Math.max(0, depth - 1);
+    } else if (mathClose) {
+      depth = Math.max(0, depth - 1);
+    }
+
+    // Add structural breathing room before \begin{document}, \end{document}, and section headings.
+    if (!alignBuf) {
+      const prev = prevNonBlank();
+      if (prev && !prev.hasBlankAfter) {
+        const isDocBoundary = (beginM && beginM[1] === 'document') || (endM && endM[1] === 'document');
+        const isSection = SECTION_CMD.test(clean);
+        if (isDocBoundary && !prev.text.startsWith('%')) {
+          out.push('');
+        } else if (
+          isSection &&
+          !prev.text.startsWith('%') &&
+          !/^\\begin\{/.test(prev.text) &&
+          !SECTION_CMD.test(prev.text)
+        ) {
+          out.push('');
+        }
+      }
     }
 
     const formatted = unit.repeat(depth) + trimmed;
@@ -1289,6 +1322,8 @@ function formatTex(source, { indent = 2 } = {}) {
         if (env !== 'document') depth++;
         if (ALIGN_ENVS.has(env) && !alignBuf) { alignBuf = []; alignEnv = env; }
       }
+    } else if (mathOpen) {
+      depth++;
     }
   }
   flushAlign();

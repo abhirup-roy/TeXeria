@@ -379,6 +379,33 @@ test('formatTex: indents environments, preserves verbatim, aligns tables', () =>
   assert.ok(out.includes('  raw   spacing'));
 });
 
+test('formatTex: indents display math, spaces sections and document boundaries, and is idempotent', () => {
+  const src = [
+    '',
+    '\\documentclass{article}',
+    '\\usepackage{amsmath}',
+    '\\begin{document}',
+    '\\section{Intro}',
+    'First paragraph.',
+    '\\subsection{Details}',
+    '\\[',
+    'E = mc^2',
+    '\\]',
+    '% comment stays attached',
+    '\\section{Next}',
+    'Done.',
+    '\\end{document}',
+  ].join('\n');
+  const out = formatTex(src);
+  assert.ok(out.startsWith('\\documentclass{article}'), 'strips leading blank lines');
+  assert.ok(out.includes('\\usepackage{amsmath}\n\n\\begin{document}'), 'blank line before \\begin{document}');
+  assert.ok(out.includes('First paragraph.\n\n\\subsection{Details}'), 'blank line before section heading');
+  assert.ok(out.includes('\\[\n  E = mc^2\n\\]'), 'indents multi-line display math');
+  assert.ok(out.includes('% comment stays attached\n\\section{Next}'), 'keeps comment attached to heading');
+  assert.ok(out.includes('Done.\n\n\\end{document}'), 'blank line before \\end{document}');
+  assert.equal(formatTex(out), out, 'formatting is idempotent');
+});
+
 test('csvToBooktabs: converts TSV/CSV to booktabs table with numeric alignment', () => {
   const tbl = csvToBooktabs('Method\tScore\nOurs_1\t98.5%\nBase\t91.2%');
   assert.ok(tbl.includes('\\begin{tabular}{lr}'));
