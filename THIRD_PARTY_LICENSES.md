@@ -1,6 +1,6 @@
 # Third-Party Licenses & Notices
 
-Aether has zero runtime `npm` dependencies and vendors a small set of open-source frontend libraries and fonts in `public/vendor/` so the studio works completely offline. The optional native desktop shell in `desktop/` also uses Rust crates declared in `desktop/Cargo.toml`.
+TeXeria has zero runtime `npm` dependencies and vendors a small set of open-source frontend libraries and fonts in `public/vendor/` so the studio works completely offline. The optional native desktop shell in `desktop/` also uses Rust crates declared in `desktop/Cargo.toml`.
 
 ## Vendored Frontend Assets (`public/vendor/`)
 

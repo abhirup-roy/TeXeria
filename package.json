@@ -1,5 +1,5 @@
 {
-  "name": "aether",
+  "name": "texeria",
   "version": "0.1.0",
   "description": "A local LaTeX editorial studio — Overleaf's workflow, your machine, your AI CLI subscription, zero runtime dependencies.",
   "private": true,
@@ -8,11 +8,11 @@
   "author": "Abhirup Roy",
   "repository": {
     "type": "git",
-    "url": "https://github.com/abhirup-roy/aether-latex.git"
+    "url": "https://github.com/abhirup-roy/texeria.git"
   },
-  "homepage": "https://github.com/abhirup-roy/aether-latex#readme",
+  "homepage": "https://github.com/abhirup-roy/texeria#readme",
   "bugs": {
-    "url": "https://github.com/abhirup-roy/aether-latex/issues"
+    "url": "https://github.com/abhirup-roy/texeria/issues"
   },
   "keywords": [
     "latex",
@@ -26,7 +26,7 @@
     "academic-writing"
   ],
   "bin": {
-    "aether": "server.js"
+    "texeria": "server.js"
   },
   "scripts": {
     "start": "node server.js",

@@ -175,7 +175,7 @@ test('safe: absolute paths are refused, not reinterpreted', () => {
 });
 
 test('safe: dotfiles and dot-directories are off limits', () => {
-  assert.throws(() => safe('.aether-history/config'), /bad filename/);
+  assert.throws(() => safe('.texeria-history/config'), /bad filename/);
   assert.throws(() => safe('chapters/../.hidden/x'), /bad filename/);
   assert.throws(() => safe(''), /bad filename/);
   assert.throws(() => safe('   '), /bad filename/);

@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="public/logo.svg" alt="Aether Logo" width="96" height="96" />
+  <img src="public/logo.svg" alt="TeXeria Logo" width="96" height="96" />
 
-  <h1>Aether</h1>
+  <h1>TeXeria</h1>
 
   <p>
     <strong>A local LaTeX editorial studio.</strong><br />
@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/abhirup-roy/aether-latex/actions/workflows/ci.yml"><img src="https://github.com/abhirup-roy/aether-latex/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/abhirup-roy/texeria/actions/workflows/ci.yml"><img src="https://github.com/abhirup-roy/texeria/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/license-MIT-34D399?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/node-%3E%3D24.2-34D399?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 24.2" />
     <img src="https://img.shields.io/badge/runtime_deps-0-7C8CFF?style=flat-square" alt="Zero Runtime Dependencies" />
@@ -31,9 +31,9 @@
 
 ---
 
-## Why Aether?
+## Why TeXeria?
 
-Overleaf lives in someone else's cloud and gates AI behind a paid add-on. Local TeX installations have fast compilers, but rarely a cohesive modern writing environment. **Aether** bridges the gap as a calm, local-first editorial studio built around five engineering principles:
+Overleaf lives in someone else's cloud and gates AI behind a paid add-on. Local TeX installations have fast compilers, but rarely a cohesive modern writing environment. **TeXeria** bridges the gap as a calm, local-first editorial studio built around five engineering principles:
 
 1. **The document is the product.** Warm Obsidian dark mode, Archival Paper light mode, prose-first typography (`Archivo` + `JetBrains Mono`), and a Focus Mode (`⌘⇧.`) that gets chrome out of your way.
 2. **Zero runtime dependencies, zero build step.** A single-file Node.js backend (`node:http`), vanilla ES frontend, and vendored CodeMirror 5, `pdf.js`, and KaTeX. No `npm install`, no bundler, works completely offline.
@@ -57,14 +57,14 @@ Overleaf lives in someone else's cloud and gates AI behind a paid add-on. Local 
 ### Run in the Browser
 
 ```bash
-# 1. Put the `aether` command on your PATH (one-time)
+# 1. Put the `texeria` command on your PATH (one-time)
 npm link
 
-# 2. Launch Aether (starts on http://localhost:4711 and opens your browser)
-aether
+# 2. Launch TeXeria (starts on http://localhost:4711 and opens your browser)
+texeria
 
 # 3. Or open a specific LaTeX project folder directly
-aether ~/Documents/thesis
+texeria ~/Documents/thesis
 ```
 
 You can also run directly without linking:
@@ -74,25 +74,25 @@ node server.js ~/Documents/thesis
 ```
 
 > [!TIP]
-> **Single-instance handoff:** If Aether is already running on port `4711` (in a terminal or inside `Aether.app`), running `aether ~/other-paper` points the running instance to that folder and opens it instead of failing with `EADDRINUSE`.
+> **Single-instance handoff:** If TeXeria is already running on port `4711` (in a terminal or inside `TeXeria.app`), running `texeria ~/other-paper` points the running instance to that folder and opens it instead of failing with `EADDRINUSE`.
 >
 > Visit `http://localhost:4711/` for the landing page, or `http://localhost:4711/studio` to jump straight into the editor.
 
 ### Build or Install the Native Desktop App
 
-Pre-built **macOS (`.dmg`)** and **Windows (`.zip`)** desktop bundles are published on **[GitHub Releases](https://github.com/abhirup-roy/aether-latex/releases)** for every version tag:
+Pre-built **macOS (`.dmg`)** and **Windows (`.zip`)** desktop bundles are published on **[GitHub Releases](https://github.com/abhirup-roy/texeria/releases)** for every version tag:
 
-- **macOS:** Drag `Aether.app` into **Applications**, then clear Gatekeeper quarantine once (builds are ad-hoc signed, not Apple-notarized):
+- **macOS:** Drag `TeXeria.app` into **Applications**, then clear Gatekeeper quarantine once (builds are ad-hoc signed, not Apple-notarized):
   ```bash
-  xattr -cr /Applications/Aether.app
+  xattr -cr /Applications/TeXeria.app
   ```
-- **Windows:** Extract the `.zip` and run `aether.exe` (uses Windows' built-in Edge WebView2; click **More info → Run anyway** on SmartScreen if prompted).
+- **Windows:** Extract the `.zip` and run `texeria.exe` (uses Windows' built-in Edge WebView2; click **More info → Run anyway** on SmartScreen if prompted).
 
 Or build locally from source:
 
 ```bash
-./desktop/bundle.sh          # macOS → ./Aether.app | Linux/Windows → ./dist/
-./desktop/bundle.sh --dmg    # macOS → ./Aether.app + compressed .dmg installer
+./desktop/bundle.sh          # macOS → ./TeXeria.app | Linux/Windows → ./dist/
+./desktop/bundle.sh --dmg    # macOS → ./TeXeria.app + compressed .dmg installer
 ```
 
 ---
@@ -101,12 +101,12 @@ Or build locally from source:
 
 ### Editorial Workspace & Multi-File Projects
 
-- **Any folder is a project.** Open any directory with `.tex` files via the project switcher or native folder picker. Recent projects are tracked in `~/.aether.json`.
-- **Root document awareness.** Automatically detects the root document from `\documentclass` (overridable via the `⌂` button and stored in `.aether.json`). Compiling from any sub-file builds the root, attributes errors to the exact sub-file, and jumps there on click.
+- **Any folder is a project.** Open any directory with `.tex` files via the project switcher or native folder picker. Recent projects are tracked in `~/.texeria.json`.
+- **Root document awareness.** Automatically detects the root document from `\documentclass` (overridable via the `⌂` button and stored in `.texeria.json`). Compiling from any sub-file builds the root, attributes errors to the exact sub-file, and jumps there on click.
 - **Project-wide refactoring.** Right-click any file or folder to rename or move it — every `\input`, `\include`, `\includegraphics`, and `\bibliography` reference across the project is rewritten automatically, and root settings and comments follow. Deleted files can be undone from the status bar.
 - **Drag-and-drop & paste-to-figure.** Paste screenshots directly into the editor to upload the image and insert a complete `figure` environment, or drop `.bib`/image assets onto the file tree.
 - **Focus Mode & custom layout.** Press `⌘⇧.` to collapse peripheral panels and center prose at a comfortable reading measure. Drag pane edges to resize (double-click to reset); widths, typography size/line-height, and theme preferences persist.
-- **Reusable templates.** Save any project as a reusable template in `~/.aether-templates/`.
+- **Reusable templates.** Save any project as a reusable template in `~/.texeria-templates/`.
 
 ### LaTeX Intelligence & Writing Ergonomics
 
@@ -118,7 +118,7 @@ Or build locally from source:
 - **Command Palette (`⌘P` / `⌘⇧P`):** Jump to any file by fuzzy name, prefix with `@` for every section and label in the project, or `>` for commands.
 - **Go-to-Definition & Hover Cards:** `⌘`-click any `\ref`, `\cite`, `\input`/`\include`/`\includegraphics`, or custom macro to jump to its definition. Hover `\cite` for author/year/title, `\ref` for its target heading or caption, and any inline/display math for a KaTeX typeset preview with your custom macros expanded.
 - **Live Display-Math Preview:** Optional inline KaTeX widget rendered directly below the current equation block as you type.
-- **Formatting & Tables:** `⌘⇧I` formats LaTeX (uses `tex-fmt` if on `$PATH`, otherwise falls back to Aether's built-in zero-dependency formatter). Includes one-click table column alignment and CSV/TSV → `booktabs` conversion.
+- **Formatting & Tables:** `⌘⇧I` formats LaTeX (uses `tex-fmt` if on `$PATH`, otherwise falls back to TeXeria's built-in zero-dependency formatter). Includes one-click table column alignment and CSV/TSV → `booktabs` conversion.
 - **Search, Multi-Cursor & Navigation:** File find/replace (`⌘F` / `⌘⌥F`) with case, whole-word, and regex (`$1`, `$&`, `$$`) support; project-wide search (`⌘⇧F`); multi-cursor next-occurrence (`⌘D`); section/environment folding (`⌘⌥[` / `⌘⌥]`); matching `\begin`/`\end` and bracket highlights; smart `$`, `\(`, `\[` pairing and `\item` list continuation; optional Vim Normal/Insert keymap.
 - **Outline, Word Count & Budgets:** Live section outline, whole-document word count (following every `\input`, excluding preamble/comments/math/macros) broken down by chapter with an optional word target, plus an optional **page limit budget** badge in the PDF bar.
 - **Spell-Check:** As-you-type spell-checking that skips commands, math, and comments, with right-click suggestions and a per-project custom dictionary.
@@ -144,25 +144,25 @@ Or build locally from source:
 ### Non-Destructive Margin Comments
 
 - Select text in the editor **or** directly in the PDF and press `⌘⌥M` to attach a comment.
-- Comments live in `.aether-comments.json` — never injected into `.tex` source. They anchor to quoted text (surviving edits above/around them and flagging *text changed* if rewritten), render as margin markers in the PDF, and sync live across open windows.
+- Comments live in `.texeria-comments.json` — never injected into `.tex` source. They anchor to quoted text (surviving edits above/around them and flagging *text changed* if rewritten), render as margin markers in the PDF, and sync live across open windows.
 - **Address with AI:** Turn one or all open comments into a sequential `⌘K` proposal review (`↵` accept & resolve, `Esc` skip, `⇧Esc` stop).
 
 ### Data Safety, Concurrency & Version History
 
 - **Optimistic concurrency:** Reads return a 16-char SHA-1 content hash; writes must quote it. If a file changed externally, the write is refused and both versions are presented instead of silently clobbering work.
 - **External editor coexistence:** `fs.watch` automatically reloads unmodified buffers and warns on modified ones without ever writing back on open/reload — safe alongside terminal editors or external coding agents.
-- **Isolated version history:** Every project gets a dedicated git object store in `.aether-history/` via `--git-dir`. Existing `.git` repositories remain completely untouched (and Aether surfaces your Git branch and file status in the sidebar). Snapshots are taken on every compile and before/after AI edits, with visual diffs and snapshot-first restore.
+- **Isolated version history:** Every project gets a dedicated git object store in `.texeria-history/` via `--git-dir`. Existing `.git` repositories remain completely untouched (and TeXeria surfaces your Git branch and file status in the sidebar). Snapshots are taken on every compile and before/after AI edits, with visual diffs and snapshot-first restore.
 
 ---
 
 ## AI Assistance & Security Model
 
-Aether invokes your locally installed AI CLI (`claude`, `codex`, or `agy`) — using your existing subscription with **zero API keys** stored in the app.
+TeXeria invokes your locally installed AI CLI (`claude`, `codex`, or `agy`) — using your existing subscription with **zero API keys** stored in the app.
 
 ### Workflows
 
 - **Inline Edit (`⌘K`):** Opens a prompt strip above your selection and streams the replacement into a **Proposal Widget** below while dimming the original. Proposals are never buffer text until accepted (`↵` applies as a single undoable edit; `Esc` leaves zero trace). Follow-up refinements re-ask against the **original** selection to prevent drift, and `⌥↑`/`⌥↓` cycles between attempts.
-- **Whole-Project Chat (`✦`):** Sees the root document, every `\input`-ed file, and the latest compile errors. Only changed files are resent on follow-ups (delta deduplication with a live context readout and per-turn cost). Conversations persist in `.aether-chat.json`, support `/` slash commands & Claude Code skills, and can import existing terminal Claude Code sessions via `--fork-session` without mutating the original.
+- **Whole-Project Chat (`✦`):** Sees the root document, every `\input`-ed file, and the latest compile errors. Only changed files are resent on follow-ups (delta deduplication with a live context readout and per-turn cost). Conversations persist in `.texeria-chat.json`, support `/` slash commands & Claude Code skills, and can import existing terminal Claude Code sessions via `--fork-session` without mutating the original.
 - **Equation & Table OCR:** Upload or paste an image of a formula or table to transcribe it into clean LaTeX (`booktabs` for tables) using read-only vision access.
 - **Opt-In Agent Mode & Diff Review:** Enabling **Agent** allows multi-file edits inside the workspace. Every agent turn is snapshotted first and followed by a **Review Agent Changes** diff modal with per-file **Revert** or **Revert All**.
 
@@ -180,7 +180,7 @@ Because LaTeX documents you open may come from collaborators or untrusted source
 
 ## Native Desktop App
 
-The `desktop/` directory wraps Aether in a native Rust shell built with `tao` and `wry` (~1,890 lines across 5 modules):
+The `desktop/` directory wraps TeXeria in a native Rust shell built with `tao` and `wry` (~1,890 lines across 5 modules):
 
 - **Multi-window & native macOS tabbing** with remembered window geometry (`window_state.rs`).
 - **Full AppKit menu bar** (App, File, Edit, View, Window, Help), dynamic **Open Recent** submenu, and Dock right-click menu.
@@ -192,7 +192,7 @@ The `desktop/` directory wraps Aether in a native Rust shell built with `tao` an
 
 ## Keyboard Shortcuts
 
-Press `⌘/` inside Aether at any time to open the interactive shortcuts reference. (On Linux/Windows, substitute `Ctrl` for `⌘`.)
+Press `⌘/` inside TeXeria at any time to open the interactive shortcuts reference. (On Linux/Windows, substitute `Ctrl` for `⌘`.)
 
 <details open>
 <summary><strong>Navigation &amp; View</strong></summary>
@@ -254,7 +254,7 @@ flowchart LR
     subgraph Server["Zero-Dependency Backend (server.js · 127.0.0.1:4711)"]
         HTTP["node:http REST & SSE"]
         FS["Project Trust Boundary\nSHA-1 Optimistic Locking · fs.watch"]
-        HIST["Isolated History\ngit --git-dir=.aether-history"]
+        HIST["Isolated History\ngit --git-dir=.texeria-history"]
     end
 
     subgraph LocalTools["Local Toolchains ($PATH)"]
@@ -287,20 +287,20 @@ flowchart LR
 
 | File / Directory | Scope | Purpose |
 | --- | --- | --- |
-| `.aether.json` | Per-project | Root `.tex` document, TeX engine, `shellEscape`, `draft`, `pageTarget`, custom spell dictionary. |
-| `.aether-history/` | Per-project | Isolated git object store (`--git-dir`) for compile and AI snapshots. |
-| `.aether-comments.json` | Per-project | Quoted-text anchored margin comments (kept out of `.tex` source). |
-| `.aether-chat.json` | Per-project | Persisted AI chat history and provider session ID. |
+| `.texeria.json` | Per-project | Root `.tex` document, TeX engine, `shellEscape`, `draft`, `pageTarget`, custom spell dictionary. |
+| `.texeria-history/` | Per-project | Isolated git object store (`--git-dir`) for compile and AI snapshots. |
+| `.texeria-comments.json` | Per-project | Quoted-text anchored margin comments (kept out of `.tex` source). |
+| `.texeria-chat.json` | Per-project | Persisted AI chat history and provider session ID. |
 | `.build/` | Per-project | Isolated `latexmk` auxiliary files, logs, PDFs, and submission bundles. |
-| `~/.aether.json` | Global | Recent projects list. |
-| `~/.aether-templates/` | Global | User-saved LaTeX project templates. |
+| `~/.texeria.json` | Global | Recent projects list. |
+| `~/.texeria-templates/` | Global | User-saved LaTeX project templates. |
 
 ### Environment Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `4711` | Local HTTP port (`127.0.0.1` loopback only). |
-| `AETHER_PROJECT` | *(last recent or `./workspace`)* | Pins the startup project directory (used by CLI scripts and tests). |
+| `TEXERIA_PROJECT` | *(last recent or `./workspace`)* | Pins the startup project directory (used by CLI scripts and tests). |
 
 ---
 

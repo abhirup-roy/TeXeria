@@ -1,5 +1,5 @@
 ---
-name: Aether
+name: TeXeria
 description: A local LaTeX editorial studio — warm obsidian surfaces, archival paper light mode, prose-first typography, and calm indigo signals.
 colors:
   panel-0: "#111113"
@@ -53,13 +53,13 @@ spacing:
   row: "34px"
 ---
 
-# Design System: Aether — Modern Editorial Studio
+# Design System: TeXeria — Modern Editorial Studio
 
 ## Overview
 
 **Creative North Star: "Modern Editorial Studio"**
 
-Aether is a calm, tactile studio for writing academic papers and theses in LaTeX. Rather than a stark cockpit, the interface takes cues from contemporary editorial tools (Linear, Zed, iA Writer): warm obsidian surfaces in dark mode, archival paper tones in light mode, restrained editorial indigo accents, and prose-first syntax highlighting that lets the author's words lead while LaTeX structure recedes gracefully.
+TeXeria is a calm, tactile studio for writing academic papers and theses in LaTeX. Rather than a stark cockpit, the interface takes cues from contemporary editorial tools (Linear, Zed, iA Writer): warm obsidian surfaces in dark mode, archival paper tones in light mode, restrained editorial indigo accents, and prose-first syntax highlighting that lets the author's words lead while LaTeX structure recedes gracefully.
 
 **Key Characteristics:**
 - Warm obsidian ground (`#111113`) in dark mode; warm archival paper (`#FAF9F6`) in light mode

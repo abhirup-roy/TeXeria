@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PORT = Number(process.env.PORT) || 4711;
-const RECENTS = join(homedir(), '.aether.json');   // recent projects, global
-const PROJECT_CFG = '.aether.json';                // root document, per project
-const CHAT_FILE = '.aether-chat.json';             // conversation, per project
+const RECENTS = join(homedir(), '.texeria.json');   // recent projects, global
+const PROJECT_CFG = '.texeria.json';                // root document, per project
+const CHAT_FILE = '.texeria-chat.json';             // conversation, per project
 
 // The open project. Changed by POST /api/project.
 let WORK = join(ROOT, 'workspace');
@@ -520,7 +520,7 @@ const readProject = async (filter = (n) => TEXT_EXT.test(n)) => {
 /* ── comments ─────────────────────────────────────────────────── */
 // A sidecar file, never the source: comments must not change what compiles.
 // Anchored by the quoted text plus a line hint, so they survive edits around them.
-const COMMENTS_FILE = '.aether-comments.json';
+const COMMENTS_FILE = '.texeria-comments.json';
 const commentsPath = () => join(WORK, COMMENTS_FILE);
 const loadComments = async () => (await readJson(commentsPath(), { comments: [] })).comments || [];
 let commentChain = Promise.resolve();
@@ -580,7 +580,7 @@ function wordStats(files, root) {
 /* ── version history ──────────────────────────────────────────── */
 // A separate --git-dir, so a project that is already a git repo keeps its own
 // history untouched and we never create a nested repository inside one.
-const HIST = () => join(WORK, '.aether-history');
+const HIST = () => join(WORK, '.texeria-history');
 const git = (args) => run('git', ['--git-dir', HIST(), '--work-tree', WORK, ...args]);
 
 async function ensureHistory() {
@@ -588,11 +588,11 @@ async function ensureHistory() {
   if (await stat(join(dir, 'HEAD')).then(() => true).catch(() => false)) return;
   await run('git', ['--git-dir', dir, '--work-tree', WORK, 'init', '-q', '-b', 'history']);
   await writeFile(join(dir, 'info', 'exclude'),
-    '.build/\n.aether-history/\n*.pdf\n*.aux\n*.log\n*.synctex.gz\n*.fls\n*.fdb_latexmk\n*.bbl\n*.blg\n*.out\n');
-  await git(['config', 'user.name', 'Aether']);
-  await git(['config', 'user.email', 'aether@localhost']);
+    '.build/\n.texeria-history/\n*.pdf\n*.aux\n*.log\n*.synctex.gz\n*.fls\n*.fdb_latexmk\n*.bbl\n*.blg\n*.out\n');
+  await git(['config', 'user.name', 'TeXeria']);
+  await git(['config', 'user.email', 'texeria@localhost']);
   await git(['add', '-A']);
-  await git(['commit', '-q', '-m', 'Opened in Aether']);
+  await git(['commit', '-q', '-m', 'Opened in TeXeria']);
 }
 
 // Returns the new commit, or null when nothing actually changed.
@@ -826,7 +826,7 @@ const RULES = {
 const ccDir = async () => join(homedir(), '.claude', 'projects',
   (await realpath(WORK).catch(() => WORK)).replace(/[^a-zA-Z0-9]/g, '-'));
 
-// What the person typed, without the wrapping Claude Code or Aether put around it.
+// What the person typed, without the wrapping Claude Code or TeXeria put around it.
 const humanText = (content) => {
   const text = typeof content === 'string' ? content
     : Array.isArray(content) ? content.filter(b => b.type === 'text').map(b => b.text).join('\n') : '';
@@ -1078,7 +1078,7 @@ async function fetchJsonWithTimeout(url, opts = {}, ms = 12_000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
-    const r = await fetch(url, { ...opts, signal: ctrl.signal, headers: { 'user-agent': 'Aether/0.1 (local LaTeX studio)', ...(opts.headers || {}) } });
+    const r = await fetch(url, { ...opts, signal: ctrl.signal, headers: { 'user-agent': 'TeXeria/0.1 (local LaTeX studio)', ...(opts.headers || {}) } });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return await r.json();
   } finally { clearTimeout(t); }
@@ -1088,7 +1088,7 @@ async function fetchTextWithTimeout(url, ms = 12_000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { 'user-agent': 'Aether/0.1 (local LaTeX studio)' } });
+    const r = await fetch(url, { signal: ctrl.signal, headers: { 'user-agent': 'TeXeria/0.1 (local LaTeX studio)' } });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return await r.text();
   } finally { clearTimeout(t); }
@@ -1418,7 +1418,7 @@ function imageDimensions(buf, ext) {
 }
 
 /* ── project templates ────────────────────────────────────────── */
-const USER_TEMPLATES_DIR = join(homedir(), '.aether-templates');
+const USER_TEMPLATES_DIR = join(homedir(), '.texeria-templates');
 const BUILTIN_TEMPLATES = {
   article: {
     name: 'Article',
@@ -1938,7 +1938,7 @@ const routes = {
   'POST /api/upload': async (req, res, url) => {
     const name = url.searchParams.get('name') || '';
     // Any project file (figures, .bib, .cls, data), but never a dotfile: a write into
-    // .aether-history/hooks or .git would be code execution.
+    // .texeria-history/hooks or .git would be code execution.
     if (name.split(/[\\/]/).some(seg => seg.startsWith('.'))) throw new Error('hidden files cannot be uploaded');
     const p = safe(name);
     await mkdir(dirname(p), { recursive: true });
@@ -2218,7 +2218,7 @@ const routes = {
     const [oldTex, newTex] = await Promise.all([readAt(fromRev), readAt(toRev)]);
     const oldPath = join(diffDir, 'old.tex');
     const newPath = join(diffDir, 'new.tex');
-    const diffPath = join(diffDir, 'aether-diff.tex');
+    const diffPath = join(diffDir, 'texeria-diff.tex');
     await Promise.all([writeFile(oldPath, oldTex), writeFile(newPath, newTex)]);
 
     const ld = await run('latexdiff', ['--encoding=utf8', oldPath, newPath], { timeout: 60_000 });
@@ -2233,9 +2233,9 @@ const routes = {
         '-file-line-error', `-outdir=${OUT}`, diffPath],
         { env: { max_print_line: '10000', TEXINPUTS: `${WORK}//:`, BIBINPUTS: `${WORK}//:` } });
     });
-    const pdf = 'aether-diff.pdf';
+    const pdf = 'texeria-diff.pdf';
     const built = await stat(join(OUT, pdf)).then(() => true).catch(() => false);
-    const log = await readFile(join(OUT, 'aether-diff.log'), 'utf8').catch(() => r.out + r.err);
+    const log = await readFile(join(OUT, 'texeria-diff.log'), 'utf8').catch(() => r.out + r.err);
     const parsed = parseLog(log);
     json(res, 200, { ok: built, pdf: built ? pdf : null, fromRev, toRev, source, ...parsed });
   },
@@ -2532,7 +2532,7 @@ const routes = {
       verifyErrors = vParsed.errors;
     }
 
-    const zipName = 'aether-submission.zip';
+    const zipName = 'texeria-submission.zip';
     const zipPath = join(OUT, zipName);
     await unlink(zipPath).catch(() => {});
     const zr = await run('zip', ['-r', '-q', zipPath, '.'], { cwd: stage, timeout: 30_000 });
@@ -2625,7 +2625,7 @@ if (process.argv[2] === '--selftest') {
   assert.equal(safe('chapters/intro.tex'), '/tmp/proj/chapters/intro.tex');
   assert.equal(safe('a/../b.tex'), '/tmp/proj/b.tex');
   for (const bad of ['../escape.tex', 'a/../../escape.tex', '/etc/passwd', '/main.tex', '..',
-                     '.aether-history/config', 'chapters/../.hidden/x', '', '   ',
+                     '.texeria-history/config', 'chapters/../.hidden/x', '', '   ',
                      '/tmp/proj-evil/x.tex']) {
     assert.throws(() => safe(bad), /escapes project|bad filename/, `should reject ${JSON.stringify(bad)}`);
   }
@@ -2663,7 +2663,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-// `aether [folder]`: a folder argument opens that project, like AETHER_PROJECT does.
+// `texeria [folder]`: a folder argument opens that project, like TEXERIA_PROJECT does.
 const ARG_PROJECT = process.argv[2] && resolve(process.argv[2].replace(/^~/, homedir()));
 const URL_ = `http://localhost:${PORT}`;
 
@@ -2681,13 +2681,13 @@ if (import.meta.main) server.on('error', async (e) => {
     await fetch(`${URL_}/api/project`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path: ARG_PROJECT }) }).catch(() => {});
   }
-  console.log(`\n  Aether is already running  →  ${URL_}\n`);
+  console.log(`\n  TeXeria is already running  →  ${URL_}\n`);
   openBrowser();
 });
 
 if (import.meta.main) server.listen(PORT, '127.0.0.1', async () => {
-  // AETHER_PROJECT pins the project, which is how the tests get a throwaway one.
-  const pinned = ARG_PROJECT || process.env.AETHER_PROJECT;
+  // TEXERIA_PROJECT pins the project, which is how the tests get a throwaway one.
+  const pinned = ARG_PROJECT || process.env.TEXERIA_PROJECT;
   if (pinned) await openProject(pinned).catch(e => console.error(`  could not open ${pinned}: ${e.message}`));
   else {
     const { recents = [] } = await readJson(RECENTS, {});
@@ -2697,7 +2697,7 @@ if (import.meta.main) server.listen(PORT, '127.0.0.1', async () => {
   await watchProject();
   const main = join(WORK, 'main.tex');
   await stat(main).catch(() => writeFile(main, SAMPLE));
-  console.log(`\n  Aether  →  ${URL_}\n  project: ${WORK}\n`);
+  console.log(`\n  TeXeria  →  ${URL_}\n  project: ${WORK}\n`);
   openBrowser();
 });
 

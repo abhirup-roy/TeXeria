@@ -1,5 +1,5 @@
 # Desktop builds (Rust + packaged apps)
-Aether.app/
+TeXeria.app/
 dist/
 desktop/target/
 *.dmg
@@ -9,13 +9,13 @@ node_modules/
 npm-debug.log*
 *.log
 
-# Sample workspace build & Aether runtime state
+# Sample workspace build & TeXeria runtime state
 workspace/.build/
-workspace/.aether-history/
-workspace/.aether-chat.json
-workspace/.aether-comments.json
-workspace/.aether-dict.txt
-workspace/.aether.json
+workspace/.texeria-history/
+workspace/.texeria-chat.json
+workspace/.texeria-comments.json
+workspace/.texeria-dict.txt
+workspace/.texeria.json
 
 # Stray LaTeX build artifacts (if compiled outside .build/)
 workspace/*.aux

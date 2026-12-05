@@ -28,14 +28,14 @@ ${Array.from({ length: 30 }, (_, i) =>
 `;
 
 before(async () => {
-  proj = await mkdtemp(join(tmpdir(), 'aether-test-'));
+  proj = await mkdtemp(join(tmpdir(), 'texeria-test-'));
   await mkdir(join(proj, 'chapters'), { recursive: true });
   await writeFile(join(proj, 'main.tex'), MAIN);
   await writeFile(join(proj, 'chapters', 'intro.tex'), '\\section{Intro}\nChapter text.\n');
   await writeFile(join(proj, 'long.tex'), LONG);
 
   server = spawn('node', ['server.js'], {
-    env: { ...process.env, PORT: String(PORT), AETHER_PROJECT: proj },
+    env: { ...process.env, PORT: String(PORT), TEXERIA_PROJECT: proj },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i++) {

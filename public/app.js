@@ -1,4 +1,4 @@
-/* Aether — local LaTeX editor front-end. No build step, no framework. */
+/* TeXeria — local LaTeX editor front-end. No build step, no framework. */
 const $ = (id) => document.getElementById(id);
 const api = async (method, path, body) => {
   const r = await fetch(path, body ? { method, headers: { 'content-type': 'application/json' },
@@ -1019,18 +1019,18 @@ function renderTree(files) {
       b.ondragstart = (e) => {
         b.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/x-aether-path', path);
+        e.dataTransfer.setData('text/x-texeria-path', path);
       };
       b.ondragend = () => b.classList.remove('dragging');
     } else {
       b.ondragover = (e) => {
-        if (!e.dataTransfer.types.includes('text/x-aether-path')) return;
+        if (!e.dataTransfer.types.includes('text/x-texeria-path')) return;
         e.preventDefault(); e.dataTransfer.dropEffect = 'move';
         b.classList.add('drop-over');
       };
       b.ondragleave = () => b.classList.remove('drop-over');
       b.ondrop = (e) => {
-        const src = e.dataTransfer.getData('text/x-aether-path');
+        const src = e.dataTransfer.getData('text/x-texeria-path');
         b.classList.remove('drop-over');
         if (!src) return;
         e.preventDefault(); e.stopPropagation();
@@ -1762,21 +1762,21 @@ const LOCAL_CMDS = {
     const m = arg === 'default' ? '' : arg;
     // Accepts the alias or the exact version: "/model opus" and "/model claude-opus-5" both work.
     const opt = [...$('aiModel').options].find(o => o.value === m || o.textContent === m);
-    if (!opt) return turn('bot', `Models: ${[...$('aiModel').options].map(o => o.value ? `${o.value} (${o.textContent})` : o.textContent).join(', ')}.`, 'Aether');
-    $('aiModel').value = opt.value; pref(modelPrefKey(provider()), opt.value); turn('bot', `Model: ${opt.textContent}.`, 'Aether');
+    if (!opt) return turn('bot', `Models: ${[...$('aiModel').options].map(o => o.value ? `${o.value} (${o.textContent})` : o.textContent).join(', ')}.`, 'TeXeria');
+    $('aiModel').value = opt.value; pref(modelPrefKey(provider()), opt.value); turn('bot', `Model: ${opt.textContent}.`, 'TeXeria');
   }],
   effort: ['set Antigravity reasoning effort: auto · low · medium · high · xhigh · max', (arg) => {
     const val = arg === 'auto' || arg === 'default' ? '' : arg;
     const opt = [...($('aiEffort')?.options || [])].find(o => o.value === val);
-    if (!opt) return turn('bot', 'Effort levels: auto, low, medium, high, xhigh, max.', 'Aether');
+    if (!opt) return turn('bot', 'Effort levels: auto, low, medium, high, xhigh, max.', 'TeXeria');
     $('aiEffort').value = opt.value; pref('aiEffort', opt.value);
-    turn('bot', `Reasoning effort: ${opt.textContent}.`, 'Aether');
+    turn('bot', `Reasoning effort: ${opt.textContent}.`, 'TeXeria');
   }],
   agent: ['let the assistant edit files itself: on · off', (arg) => {
     const on = arg ? arg === 'on' : !$('aiAgent').checked;
     setAgent(on);
     turn('bot', on ? 'Agent on: the assistant can read and edit project files. Each turn is snapshotted to History first.'
-                   : 'Agent off: the assistant cannot change files.', 'Aether');
+                   : 'Agent off: the assistant cannot change files.', 'TeXeria');
   }],
   context: ['show what files and context will be sent next', () => {
     const bits = [
@@ -1786,7 +1786,7 @@ const LOCAL_CMDS = {
       cm.somethingSelected() && !skipSelection ? 'Selection: included' : 'Selection: none',
       `Compile log: ${includeLog ? 'included' : 'excluded'}`,
     ].filter(Boolean);
-    turn('bot', render(bits.join('  \n')), 'Aether');
+    turn('bot', render(bits.join('  \n')), 'TeXeria');
   }],
   export: ['copy the conversation as Markdown', () => {
     const msgs = [...$('chat').querySelectorAll('.msg')];
@@ -2697,8 +2697,8 @@ async function checkSpelling() {
   const unasked = [...words].filter(w => !spellGood.has(w) && !spellBad.has(w));
   try {
     if (unasked.length) {
-      const { unknown, available } = window.__aetherDesktop?.spellCheck
-        ? await window.__aetherDesktop.spellCheck(unasked)
+      const { unknown, available } = window.__texeriaDesktop?.spellCheck
+        ? await window.__texeriaDesktop.spellCheck(unasked)
         : await api('POST', '/api/spell', { words: unasked });
       if (!available) { $('spellState').textContent = 'no dictionary'; return; }
       const bad = new Set(unknown.map(w => w.toLowerCase()));
@@ -2752,13 +2752,13 @@ cm.getWrapperElement().addEventListener('contextmenu', async (e) => {
 
   const items = [];
   if (misspelt) {
-    const { suggestions = [] } = await (window.__aetherDesktop?.spellSuggest
-      ? window.__aetherDesktop.spellSuggest(text)
+    const { suggestions = [] } = await (window.__texeriaDesktop?.spellSuggest
+      ? window.__texeriaDesktop.spellSuggest(text)
       : api('POST', '/api/spell/suggest', { word: text })).catch(() => ({}));
     for (const s of suggestions) items.push([s, () => cm.replaceRange(s, word.anchor, word.head), 'strong']);
     if (!suggestions.length) items.push(['No suggestions', () => {}, 'muted']);
     items.push([`Add “${text}” to dictionary`, async () => {
-      if (window.__aetherDesktop?.spellLearn) window.__aetherDesktop.spellLearn(text);
+      if (window.__texeriaDesktop?.spellLearn) window.__texeriaDesktop.spellLearn(text);
       else await api('POST', '/api/spell/add', { word: text });
       const w = text.toLowerCase();
       spellBad.delete(w); spellGood.add(w);
@@ -2975,7 +2975,7 @@ async function loadHistory() {
   box.textContent = '';
   if (state.git?.isRepo) {
     const bar = el('div', 'hist-mode');
-    const bHist = el('button', state.historyMode === 'history' ? 'on' : '', 'Aether');
+    const bHist = el('button', state.historyMode === 'history' ? 'on' : '', 'TeXeria');
     const bGit = el('button', state.historyMode === 'git' ? 'on' : '', `Git (${state.git.branch || 'HEAD'})`);
     bHist.type = bGit.type = 'button';
     bHist.onclick = () => { state.historyMode = 'history'; loadHistory(); };
@@ -3413,7 +3413,7 @@ $('projSearch').onkeydown = (e) => {
 };
 
 /* ══ comments ═══════════════════════════════════════════════════ */
-// Kept beside the source in .aether-comments.json, never in it: a comment must not
+// Kept beside the source in .texeria-comments.json, never in it: a comment must not
 // change what compiles. Anchored by the quoted text, re-found near its last line.
 const notes = { list: [], marks: [], showResolved: false };
 let draft = null;
@@ -3562,7 +3562,7 @@ function noteCard(c) {
   };
   if (!c.resolved) act('Ask Claude', () => addressComments([c]));
   act(c.resolved ? 'Reopen' : 'Resolve', () => commentsApi({ update: { id: c.id, resolved: !c.resolved } }));
-  act('Delete', async () => (await uiConfirm({ title: 'Delete comment?', message: 'This removes the comment from .aether-comments.json.', okLabel: 'Delete', danger: true })) && commentsApi({ remove: c.id }));
+  act('Delete', async () => (await uiConfirm({ title: 'Delete comment?', message: 'This removes the comment from .texeria-comments.json.', okLabel: 'Delete', danger: true })) && commentsApi({ remove: c.id }));
   card.append(loc, q, p, acts);
   return card;
 }
@@ -3806,7 +3806,7 @@ async function loadState() {
   $('projBarPath').textContent = homePath(st.project);
   $('projBar').title = st.project;
   showRoot(st.root);
-  document.title = `${st.name} — Aether`;
+  document.title = `${st.name} — TeXeria`;
   loadGitStatus();
 
   $('recents').textContent = '';
@@ -3851,8 +3851,8 @@ $('project').onclick = async () => {
 $('projectCancel').onclick = () => closeModal('projects');
 const browseProject = async () => {
   try {
-    const path = window.__aetherDesktop?.pickFolder
-      ? await window.__aetherDesktop.pickFolder()
+    const path = window.__texeriaDesktop?.pickFolder
+      ? await window.__texeriaDesktop.pickFolder()
       : (await api('POST', '/api/pick-folder')).path;
     if (path) switchProject(path);
   } catch (e) { setStatus(e.message, 'err'); }
@@ -3885,7 +3885,7 @@ $('projBar').onclick = async () => {
     null,
     ['Upload files to this project…', () => $('uploadInput').click()], ['Show in Finder', revealProject],
     null,
-    ['Aether home / landing page', () => { location.href = '/'; }],
+    ['TeXeria home / landing page', () => { location.href = '/'; }],
   ], true);
 };
 $('projects').onclick = (e) => { if (e.target === $('projects')) closeModal('projects'); };
@@ -4105,17 +4105,17 @@ function setAmbient(on) {
 initAmbient();
 
 $('tree').ondragover = (e) => {
-  if (!e.dataTransfer.types.includes('text/x-aether-path')) return;
+  if (!e.dataTransfer.types.includes('text/x-texeria-path')) return;
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
 };
 $('tree').ondrop = (e) => {
-  const src = e.dataTransfer.getData('text/x-aether-path');
+  const src = e.dataTransfer.getData('text/x-texeria-path');
   if (!src || !src.includes('/')) return;
   e.preventDefault();
   moveFlow(src, src.split('/').pop());
 };
 
-if (navigator.userAgent.includes('AetherDesktop')) {
+if (navigator.userAgent.includes('TeXeriaDesktop')) {
   document.body.classList.add('desktop-mac');
 
   // Sync every state.dirty mutation to the native macOS unsaved dot in the close button.
@@ -4155,7 +4155,7 @@ if (navigator.userAgent.includes('AetherDesktop')) {
     window.ipc?.postMessage(msgBuilder(id));
   });
 
-  window.__aetherDesktop = {
+  window.__texeriaDesktop = {
     _resolve(id, value) {
       const fn = ipcPending.get(id);
       if (fn) { ipcPending.delete(id); fn(value); }
@@ -4419,7 +4419,7 @@ async function convertSelectionToTable() {
 
 /* ── Save project as template ── */
 async function saveAsTemplate() {
-  const name = (await uiPrompt({ title: 'Save project as template', message: 'Template name (saved in ~/.aether-templates/):',
+  const name = (await uiPrompt({ title: 'Save project as template', message: 'Template name (saved in ~/.texeria-templates/):',
     value: $('project').textContent.trim(), placeholder: 'my-template', okLabel: 'Save' }))?.trim();
   if (!name) return;
   try {
@@ -4854,7 +4854,7 @@ loadState()
   .then(st => {
     restoreChat();
     let requested = null;
-    try { requested = sessionStorage.getItem('aether:openFile'); sessionStorage.removeItem('aether:openFile'); } catch {}
+    try { requested = sessionStorage.getItem('texeria:openFile'); sessionStorage.removeItem('texeria:openFile'); } catch {}
     const target = (requested && st.files?.includes(requested)) ? requested : st.root;
     return openFile(target);
   })

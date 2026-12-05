@@ -1,4 +1,4 @@
-// Native desktop shell for Aether.
+// Native desktop shell for TeXeria.
 // Supports multi-window + macOS window tabbing, full AppKit menu bar (Copy/Paste,
 // dynamic Open Recent, Window tabs), Dock right-click menu, native NSOpenPanel /
 // NSSavePanel sheets, NSSpellChecker, theme-synced NSAppearance, unsaved dirty dot
@@ -140,7 +140,7 @@ fn start_server(dir: &Path, port: u16, project: Option<&Path>, reuse_existing: b
         .env("PATH", path_env)
         .env("PORT", port.to_string());
     if let Some(proj) = project {
-        cmd.env("AETHER_PROJECT", proj);
+        cmd.env("TEXERIA_PROJECT", proj);
     }
     #[cfg(target_os = "windows")]
     {
@@ -242,7 +242,7 @@ fn unique_download_path(suggested: &Path) -> PathBuf {
     unique_path_in_dir(&downloads, name)
 }
 
-/// Download a file from the local Aether HTTP server directly to `dest` without external crates.
+/// Download a file from the local TeXeria HTTP server directly to `dest` without external crates.
 fn fetch_local_to_file(port: u16, url_path: &str, dest: &Path) -> Result<(), String> {
     let mut stream =
         TcpStream::connect(("127.0.0.1", port)).map_err(|e| format!("connect: {e}"))?;
@@ -303,7 +303,7 @@ fn js_string_array(items: &[String]) -> String {
 
 fn resolve_ipc(webview: &WebView, req_id: &str, json_payload: &str) {
     let script = format!(
-        "window.__aetherDesktop?._resolve({}, {});",
+        "window.__texeriaDesktop?._resolve({}, {});",
         js_escape(req_id),
         json_payload
     );
@@ -348,7 +348,7 @@ fn spawn_window(
     let server = start_server(app_root, port, initial_project, is_primary);
 
     let mut builder = WindowBuilder::new()
-        .with_title("Aether")
+        .with_title("TeXeria")
         .with_inner_size(LogicalSize::new(
             saved.map(|s| s.width).unwrap_or(1440.0),
             saved.map(|s| s.height).unwrap_or(900.0),
@@ -390,7 +390,7 @@ fn spawn_window(
         .with_devtools(true)
         .with_back_forward_navigation_gestures(false)
         .with_user_agent(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) AetherDesktop/1.0",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) TeXeriaDesktop/1.0",
         )
         .with_document_title_changed_handler(move |title| {
             let _ = title_proxy.send_event(UserEvent::TitleChanged { win_id, title });
@@ -487,7 +487,7 @@ fn dispatch_open_path(entry: &mut WindowEntry, proj_dir: PathBuf, file_name: Opt
             .as_deref()
             .map(js_escape)
             .unwrap_or_else(|| "null".to_string());
-        let script = format!("window.__aetherDesktop?.openPath({dir_js}, {file_js});");
+        let script = format!("window.__texeriaDesktop?.openPath({dir_js}, {file_js});");
         let _ = entry.webview.evaluate_script(&script);
     } else {
         entry.pending_open = Some((proj_dir, file_name));
@@ -643,7 +643,7 @@ fn main() -> wry::Result<()> {
                 } => {
                     if let Some(entry) = windows.get(&win_id) {
                         let script = format!(
-                            "window.__aetherDesktop?.onDownloadDone({}, {}, {});",
+                            "window.__texeriaDesktop?.onDownloadDone({}, {}, {});",
                             js_escape(&filename),
                             js_escape(&path),
                             if success { "true" } else { "false" }
@@ -657,17 +657,17 @@ fn main() -> wry::Result<()> {
                             DragKind::Enter => {
                                 let _ = entry
                                     .webview
-                                    .evaluate_script("window.__aetherDesktop?.onDragHover?.(true);");
+                                    .evaluate_script("window.__texeriaDesktop?.onDragHover?.(true);");
                             }
                             DragKind::Leave => {
                                 let _ = entry
                                     .webview
-                                    .evaluate_script("window.__aetherDesktop?.onDragHover?.(false);");
+                                    .evaluate_script("window.__texeriaDesktop?.onDragHover?.(false);");
                             }
                             DragKind::Drop(paths) => {
                                 let _ = entry
                                     .webview
-                                    .evaluate_script("window.__aetherDesktop?.onDragHover?.(false);");
+                                    .evaluate_script("window.__texeriaDesktop?.onDragHover?.(false);");
                                 if let Some(first) = paths.first() {
                                     if first.is_dir() {
                                         dispatch_open_path(entry, first.clone(), None);
@@ -688,7 +688,7 @@ fn main() -> wry::Result<()> {
                                             .collect();
                                         if !assets.is_empty() {
                                             let script = format!(
-                                                "window.__aetherDesktop?.onAssetDrop?.({});",
+                                                "window.__texeriaDesktop?.onAssetDrop?.({});",
                                                 js_string_array(&assets)
                                             );
                                             let _ = entry.webview.evaluate_script(&script);
@@ -875,7 +875,7 @@ fn main() -> wry::Result<()> {
                                 if let Some(entry) = windows.get(&id) {
                                     let _ = entry
                                         .webview
-                                        .evaluate_script("window.__aetherDesktop?.flushBeforeQuit?.();");
+                                        .evaluate_script("window.__texeriaDesktop?.flushBeforeQuit?.();");
                                 }
                             }
                         }
@@ -959,7 +959,7 @@ fn main() -> wry::Result<()> {
                                 entry.window.set_visible(true);
                                 entry.window.set_focus();
                                 let script = format!(
-                                    "window.__aetherDesktop?.onMenu({});",
+                                    "window.__texeriaDesktop?.onMenu({});",
                                     js_escape(other)
                                 );
                                 let _ = entry.webview.evaluate_script(&script);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aether — Local LaTeX Editorial Studio</title>
+<title>TeXeria — Local LaTeX Editorial Studio</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="description" content="Overleaf's workflow, your machine, your Claude subscription. A zero-dependency local LaTeX studio with SyncTeX, non-destructive AI proposals, DOI/arXiv citations, and latexdiff redlines.">
 <style>
@@ -763,7 +763,7 @@ body.desktop-mac .nav-inner {
   <div class="wrap nav-inner">
     <a class="brand" href="/">
       <img class="brand-mark" src="/logo.svg" alt="" width="28" height="28" aria-hidden="true">
-      Aether
+      TeXeria
     </a>
     <nav class="nav-links" aria-label="Primary">
       <a href="#workflow">Workflow</a>
@@ -794,15 +794,15 @@ body.desktop-mac .nav-inner {
       A calm, native-grade editorial studio for theses, preprints, and papers. Open any folder of <code>.tex</code> files, compile locally with two-way SyncTeX, resolve DOI &amp; arXiv citations, and review every AI edit before it touches your source.
     </p>
     <div class="hero-ctas">
-      <a class="btn primary lg" id="launchStudioBtn" href="/studio">Launch Aether Studio &rarr;</a>
+      <a class="btn primary lg" id="launchStudioBtn" href="/studio">Launch TeXeria Studio &rarr;</a>
       <div class="cli-pill">
-        <span><span class="prompt">$</span> aether ~/thesis</span>
+        <span><span class="prompt">$</span> texeria ~/thesis</span>
         <button type="button" id="copyCli" aria-label="Copy CLI command">Copy</button>
       </div>
     </div>
     <div class="recent-bar" id="recentBar" hidden aria-label="Recent projects"></div>
 
-    <div class="showcase" aria-label="Interactive Aether studio preview">
+    <div class="showcase" aria-label="Interactive TeXeria studio preview">
       <div class="mode-tabs" role="tablist" aria-label="Studio feature demos">
         <button class="mode-tab on" role="tab" aria-selected="true" data-demo="kedit">Inline Proposal <kbd>⌘K</kbd></button>
         <button class="mode-tab" role="tab" aria-selected="false" data-demo="bib">DOI &amp; arXiv Cite <kbd>⌘⇧B</kbd></button>
@@ -889,7 +889,7 @@ body.desktop-mac .nav-inner {
       <article class="card">
         <div class="card-ico">&plusmn;</div>
         <h3>One-Click <code>latexdiff</code> &amp; Git</h3>
-        <p>Compare any revision in Aether History or your Git repository and compile a blue/red redline PDF right in the preview pane for advisor reviews and rebuttals.</p>
+        <p>Compare any revision in TeXeria History or your Git repository and compile a blue/red redline PDF right in the preview pane for advisor reviews and rebuttals.</p>
         <div class="card-tags">
           <span class="tag">latexdiff PDF</span>
           <span class="tag">Git Branch &amp; Log</span>
@@ -927,7 +927,7 @@ body.desktop-mac .nav-inner {
         <div class="section-kicker">Local-First Architecture</div>
         <h3>Open any folder. Keep total ownership.</h3>
         <p>
-          Aether runs as a single zero-dependency Node server or a lightweight Rust native macOS window (<code>Aether.app</code>). Version history lives in a private <code>.aether-history/</code> directory that never interferes with your Git repo, and optimistic concurrency guarantees external edits are never silently clobbered.
+          TeXeria runs as a single zero-dependency Node server or a lightweight Rust native macOS window (<code>TeXeria.app</code>). Version history lives in a private <code>.texeria-history/</code> directory that never interferes with your Git repo, and optimistic concurrency guarantees external edits are never silently clobbered.
         </p>
         <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
           <a class="btn primary" href="/studio">Open Studio &rarr;</a>
@@ -938,8 +938,8 @@ body.desktop-mac .nav-inner {
         <div><span class="c"># Install CLI globally once</span></div>
         <div><span class="b">$</span> npm link</div>
         <div><span class="c"># Launch in any LaTeX project</span></div>
-        <div><span class="b">$</span> aether ~/Documents/thesis</div>
-        <div><span class="g">&rarr; Aether ready at http://localhost:4711</span></div>
+        <div><span class="b">$</span> texeria ~/Documents/thesis</div>
+        <div><span class="g">&rarr; TeXeria ready at http://localhost:4711</span></div>
         <div><span class="c"># Or build the native macOS desktop app</span></div>
         <div><span class="b">$</span> ./desktop/bundle.sh</div>
       </div>
@@ -947,7 +947,7 @@ body.desktop-mac .nav-inner {
   </section>
 
   <footer class="footer">
-    <div><strong>Aether</strong> &mdash; Modern Editorial Studio for Local LaTeX</div>
+    <div><strong>TeXeria</strong> &mdash; Modern Editorial Studio for Local LaTeX</div>
     <div style="display:flex;gap:18px">
       <a href="/studio">Launch Editor</a>
       <a href="#features">Features</a>
@@ -958,22 +958,22 @@ body.desktop-mac .nav-inner {
 
 <script>
 const root = document.documentElement;
-const savedTheme = localStorage.getItem('aether-landing-theme');
+const savedTheme = localStorage.getItem('texeria-landing-theme');
 if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme;
 
 document.getElementById('themeToggle').onclick = () => {
   const next = root.dataset.theme === 'light' ? 'dark' : 'light';
   root.dataset.theme = next;
-  localStorage.setItem('aether-landing-theme', next);
+  localStorage.setItem('texeria-landing-theme', next);
 };
 
 document.getElementById('copyCli').onclick = async (e) => {
   const btn = e.currentTarget;
   try {
-    await navigator.clipboard.writeText('aether ~/thesis');
+    await navigator.clipboard.writeText('texeria ~/thesis');
     btn.textContent = 'Copied';
     setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
-  } catch { btn.textContent = 'aether ~/thesis'; }
+  } catch { btn.textContent = 'texeria ~/thesis'; }
 };
 
 let accepted = false;
@@ -1099,7 +1099,7 @@ document.querySelectorAll('.mode-tab').forEach(btn => {
 });
 renderDemo('kedit');
 
-// If the local Aether server is running, surface the active project and recent projects for one-click launch.
+// If the local TeXeria server is running, surface the active project and recent projects for one-click launch.
 fetch('/api/state').then(r => r.ok ? r.json() : null).then(st => {
   if (!st || !st.name) return;
   const cta = document.getElementById('launchStudioBtn');
@@ -1129,7 +1129,7 @@ fetch('/api/state').then(r => r.ok ? r.json() : null).then(st => {
   bar.hidden = false;
 }).catch(() => {});
 
-if (navigator.userAgent.includes('AetherDesktop')) {
+if (navigator.userAgent.includes('TeXeriaDesktop')) {
   document.body.classList.add('desktop-mac');
   const nav = document.querySelector('.nav');
   if (nav) {
@@ -1151,7 +1151,7 @@ if (navigator.userAgent.includes('AetherDesktop')) {
     window.ipc?.postMessage(msgBuilder(id));
   });
 
-  window.__aetherDesktop = {
+  window.__texeriaDesktop = {
     _resolve(id, value) {
       const fn = ipcPending.get(id);
       if (fn) { ipcPending.delete(id); fn(value); }
@@ -1177,7 +1177,7 @@ if (navigator.userAgent.includes('AetherDesktop')) {
       }).catch(() => {});
       window.ipc?.postMessage('recents-changed');
       if (fileName) {
-        try { sessionStorage.setItem('aether:openFile', fileName); } catch {}
+        try { sessionStorage.setItem('texeria:openFile', fileName); } catch {}
       }
       location.href = '/studio';
     },

@@ -30,13 +30,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function killOurOrphans() {
   const { execFile } = await import('node:child_process');
   await new Promise((done) => {
-    execFile('pkill', ['-9', '-f', 'aether-cdp-'], () => done());  // Arc ignores SIGTERM
+    execFile('pkill', ['-9', '-f', 'texeria-cdp-'], () => done());  // Arc ignores SIGTERM
   });
   await sleep(600);
 }
 
 async function tryLaunch(bin, port) {
-  const profile = await mkdtemp(join(tmpdir(), 'aether-cdp-'));
+  const profile = await mkdtemp(join(tmpdir(), 'texeria-cdp-'));
   const proc = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--window-size=1400,900'],

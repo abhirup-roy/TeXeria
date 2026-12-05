@@ -110,19 +110,19 @@ pub fn menu_target() -> id {
     }
     unsafe {
         let superclass = class!(NSObject);
-        let cls = match ClassDecl::new("AetherMenuTarget", superclass) {
+        let cls = match ClassDecl::new("TeXeriaMenuTarget", superclass) {
             Some(mut decl) => {
                 decl.add_method(
-                    sel!(aetherMenuAction:),
+                    sel!(texeriaMenuAction:),
                     on_menu_item as extern "C" fn(&Object, Sel, id),
                 );
                 decl.add_method(
-                    sel!(aetherOpenRecent:),
+                    sel!(texeriaOpenRecent:),
                     on_recent_item as extern "C" fn(&Object, Sel, id),
                 );
                 decl.register()
             }
-            None => class!(AetherMenuTarget),
+            None => class!(TeXeriaMenuTarget),
         };
         let target: id = msg_send![cls, new];
         TARGET_PTR.store(target, Ordering::Release);
@@ -162,7 +162,7 @@ unsafe fn add_custom_item(
 ) {
     let item = NSMenuItem::alloc(nil).initWithTitle_action_keyEquivalent_(
         nsstring(title),
-        sel!(aetherMenuAction:),
+        sel!(texeriaMenuAction:),
         nsstring(key),
     );
     let _: () = msg_send![item, setTarget: target];
@@ -214,7 +214,7 @@ pub unsafe fn populate_recent_items(
                 .unwrap_or(p);
             let item = NSMenuItem::alloc(nil).initWithTitle_action_keyEquivalent_(
                 nsstring(label),
-                sel!(aetherOpenRecent:),
+                sel!(texeriaOpenRecent:),
                 nsstring(""),
             );
             let _: () = msg_send![item, setTarget: target];
@@ -230,7 +230,7 @@ pub unsafe fn populate_recent_items(
     }
 }
 
-/// Refresh the File -> Open Recent submenu from ~/.aether.json.
+/// Refresh the File -> Open Recent submenu from ~/.texeria.json.
 pub fn rebuild_recent_menu() {
     let recent_menu = RECENT_MENU_PTR.load(Ordering::Acquire);
     if recent_menu.is_null() {
@@ -260,11 +260,11 @@ pub fn setup_macos_menu(proxy: EventLoopProxy<UserEvent>) {
 
         let menubar = NSMenu::new(nil);
 
-        // ── Aether (App) menu ──────────────────────────────────────────
-        let app_menu = make_submenu(menubar, "Aether");
+        // ── TeXeria (App) menu ──────────────────────────────────────────
+        let app_menu = make_submenu(menubar, "TeXeria");
         add_responder_item(
             app_menu,
-            "About Aether",
+            "About TeXeria",
             sel!(orderFrontStandardAboutPanel:),
             "",
             None,
@@ -284,7 +284,7 @@ pub fn setup_macos_menu(proxy: EventLoopProxy<UserEvent>) {
         let _: () = msg_send![app, setServicesMenu: services_menu];
 
         add_separator(app_menu);
-        add_responder_item(app_menu, "Hide Aether", sel!(hide:), "h", Some(cmd));
+        add_responder_item(app_menu, "Hide TeXeria", sel!(hide:), "h", Some(cmd));
         add_responder_item(
             app_menu,
             "Hide Others",
@@ -294,7 +294,7 @@ pub fn setup_macos_menu(proxy: EventLoopProxy<UserEvent>) {
         );
         add_responder_item(app_menu, "Show All", sel!(unhideAllApplications:), "", None);
         add_separator(app_menu);
-        add_custom_item(app_menu, target, "Quit Aether", "quit", "q", Some(cmd));
+        add_custom_item(app_menu, target, "Quit TeXeria", "quit", "q", Some(cmd));
 
         // ── File menu ──────────────────────────────────────────────────
         let file_menu = make_submenu(menubar, "File");

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the desktop app. macOS gets Aether.app (and optionally a .dmg with --dmg);
+# Builds the desktop app. macOS gets TeXeria.app (and optionally a .dmg with --dmg);
 # Linux and Windows get a dist/ folder holding the binary next to its Node payload.
 #
 # Either way the payload (server.js + public/) sits beside the executable, which is
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 
 MAKE_DMG=0
-VERSION="${AETHER_VERSION:-}"
+VERSION="${TEXERIA_VERSION:-}"
 for arg in "$@"; do
   case "$arg" in
     --dmg) MAKE_DMG=1 ;;
@@ -24,7 +24,7 @@ fi
 BUNDLE_VER="${VERSION#v}"
 
 cargo build --release
-BIN="target/release/aether"
+BIN="target/release/texeria"
 [ -f "$BIN.exe" ] && BIN="$BIN.exe"
 
 payload() {   # payload <destination dir>
@@ -35,24 +35,24 @@ payload() {   # payload <destination dir>
 
 case "$(uname -s)" in
   Darwin)
-    APP="$ROOT/Aether.app"
+    APP="$ROOT/TeXeria.app"
     rm -rf "$APP"
     mkdir -p "$APP/Contents/MacOS"
-    cp "$BIN" "$APP/Contents/MacOS/aether"
+    cp "$BIN" "$APP/Contents/MacOS/texeria"
     payload "$APP/Contents/Resources"
-    [ -f "$ROOT/desktop/Aether.icns" ] && cp "$ROOT/desktop/Aether.icns" "$APP/Contents/Resources/Aether.icns"
+    [ -f "$ROOT/desktop/TeXeria.icns" ] && cp "$ROOT/desktop/TeXeria.icns" "$APP/Contents/Resources/TeXeria.icns"
     cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Aether</string>
-  <key>CFBundleDisplayName</key><string>Aether</string>
-  <key>CFBundleIdentifier</key><string>dev.aether.editor</string>
+  <key>CFBundleName</key><string>TeXeria</string>
+  <key>CFBundleDisplayName</key><string>TeXeria</string>
+  <key>CFBundleIdentifier</key><string>dev.texeria.editor</string>
   <key>CFBundleVersion</key><string>${BUNDLE_VER}</string>
   <key>CFBundleShortVersionString</key><string>${BUNDLE_VER}</string>
-  <key>CFBundleExecutable</key><string>aether</string>
-  <key>CFBundleIconFile</key><string>Aether</string>
+  <key>CFBundleExecutable</key><string>texeria</string>
+  <key>CFBundleIconFile</key><string>TeXeria</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
@@ -96,13 +96,13 @@ PLIST
 
     if [ "$MAKE_DMG" -eq 1 ]; then
       ARCH="$(uname -m)"
-      DMG="$ROOT/Aether-${VERSION}-macos-${ARCH}.dmg"
+      DMG="$ROOT/TeXeria-${VERSION}-macos-${ARCH}.dmg"
       STAGE="$(mktemp -d)"
       trap 'rm -rf "$STAGE"' EXIT
       cp -R "$APP" "$STAGE/"
       ln -s /Applications "$STAGE/Applications"
       rm -f "$DMG"
-      hdiutil create -volname "Aether" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+      hdiutil create -volname "TeXeria" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
       echo "built $DMG"
     fi
     ;;

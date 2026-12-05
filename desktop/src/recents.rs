@@ -1,12 +1,12 @@
-// Reads and clears Aether's global recents list (~/.aether.json) without extra crates.
+// Reads and clears TeXeria's global recents list (~/.texeria.json) without extra crates.
 use std::{env, fs, path::PathBuf};
 
 fn recents_path() -> Option<PathBuf> {
     let home = env::var("HOME").ok()?;
-    Some(PathBuf::from(home).join(".aether.json"))
+    Some(PathBuf::from(home).join(".texeria.json"))
 }
 
-/// Extract the `"recents": [ ... ]` string array from ~/.aether.json.
+/// Extract the `"recents": [ ... ]` string array from ~/.texeria.json.
 pub fn load_recents() -> Vec<String> {
     let Some(path) = recents_path() else {
         return Vec::new();

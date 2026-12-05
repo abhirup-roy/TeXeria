@@ -1,14 +1,14 @@
 [package]
-name = "aether-desktop"
+name = "texeria-desktop"
 version = "0.1.0"
 edition = "2021"
-description = "Native desktop shell (tao + wry) for Aether, a local LaTeX editorial studio."
+description = "Native desktop shell (tao + wry) for TeXeria, a local LaTeX editorial studio."
 license = "MIT"
 authors = ["Abhirup Roy"]
-repository = "https://github.com/abhirup-roy/aether-latex"
+repository = "https://github.com/abhirup-roy/texeria"
 
 [[bin]]
-name = "aether"
+name = "texeria"
 path = "src/main.rs"
 
 [dependencies]

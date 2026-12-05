@@ -18,9 +18,9 @@ pub struct WindowState {
 fn state_path() -> Option<PathBuf> {
     let home = env::var("HOME").ok()?;
     #[cfg(target_os = "macos")]
-    let dir = PathBuf::from(home).join("Library/Application Support/dev.aether.editor");
+    let dir = PathBuf::from(home).join("Library/Application Support/dev.texeria.editor");
     #[cfg(not(target_os = "macos"))]
-    let dir = PathBuf::from(home).join(".config/aether");
+    let dir = PathBuf::from(home).join(".config/texeria");
     Some(dir.join("window.state"))
 }
 

@@ -1,86 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <!-- Obsidian squircle surface -->
-    <linearGradient id="bg-base" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E2133"/>
-      <stop offset="48%" stop-color="#121420"/>
-      <stop offset="100%" stop-color="#0B0C14"/>
+    <!-- Warm Obsidian squircle surface -->
+    <linearGradient id="bg-base" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A1B22"/>
+      <stop offset="52%" stop-color="#111217"/>
+      <stop offset="100%" stop-color="#0B0B0F"/>
     </linearGradient>
 
-    <!-- Ambient indigo-violet studio glow -->
-    <radialGradient id="bg-glow-top" cx="256" cy="96" r="280" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7B8CFF" stop-opacity="0.28"/>
-      <stop offset="55%" stop-color="#6E5CE6" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#0B0C14" stop-opacity="0"/>
-    </radialGradient>
-
-    <radialGradient id="bg-glow-core" cx="256" cy="336" r="140" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#9DB2FF" stop-opacity="0.26"/>
-      <stop offset="60%" stop-color="#7B8CFF" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#7B8CFF" stop-opacity="0"/>
+    <!-- Subtle indigo ambient glow behind the sheet -->
+    <radialGradient id="bg-glow" cx="256" cy="148" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C8CFF" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#6E5CE6" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0B0B0F" stop-opacity="0"/>
     </radialGradient>
 
     <!-- Rim highlight for the squircle -->
     <linearGradient id="rim-stroke" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
-      <stop offset="35%" stop-color="#9DB2FF" stop-opacity="0.14"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="40%" stop-color="#9BA8FF" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
     </linearGradient>
 
-    <!-- Back left ribbon: deep editorial indigo to violet -->
-    <linearGradient id="ribbon-left" x1="115" y1="408" x2="246" y2="148" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4751C4"/>
-      <stop offset="52%" stop-color="#6673EE"/>
-      <stop offset="100%" stop-color="#8B7BFF"/>
-    </linearGradient>
-
-    <!-- Cast shadow from front ribbon onto back left ribbon -->
-    <linearGradient id="fold-shadow" x1="240" y1="182" x2="218" y2="230" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#070914" stop-opacity="0.68"/>
-      <stop offset="55%" stop-color="#11142B" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#11142B" stop-opacity="0"/>
-    </linearGradient>
-
-    <!-- Front right ribbon: luminous periwinkle to crisp ice-indigo -->
-    <linearGradient id="ribbon-right" x1="234" y1="96" x2="392" y2="412" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F2F4FF"/>
-      <stop offset="28%" stop-color="#BCC7FF"/>
-      <stop offset="68%" stop-color="#7F90FF"/>
-      <stop offset="100%" stop-color="#5E6AE8"/>
-    </linearGradient>
-
-    <!-- Specular edge highlight along the front ribbon crest -->
-    <linearGradient id="ribbon-edge" x1="234" y1="96" x2="386" y2="392" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
-      <stop offset="45%" stop-color="#D7E0FF" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#7B8CFF" stop-opacity="0"/>
-    </linearGradient>
-
-    <!-- Luminous Aether star core -->
-    <linearGradient id="star-core" x1="256" y1="286" x2="256" y2="384" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#E0E6FF"/>
-      <stop offset="100%" stop-color="#9AA8FF"/>
-    </linearGradient>
-
-    <!-- Soft drop shadow under the A mark -->
-    <filter id="mark-shadow" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#05060D" flood-opacity="0.55"/>
-    </filter>
-
-    <!-- Subtle glow on the central star -->
-    <filter id="star-glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="8" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-
-    <!-- Subtle architectural dot-grid pattern (echoing Aether's PDF well) -->
-    <pattern id="studio-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="12" cy="12" r="1" fill="#FFFFFF" fill-opacity="0.055"/>
+    <!-- Recessed PDF well dot-grid -->
+    <pattern id="well-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.35" fill="#FFFFFF" fill-opacity="0.075"/>
     </pattern>
+
+    <!-- Archival Paper sheet gradient -->
+    <linearGradient id="page-fill" x1="120" y1="88" x2="392" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#FAF9F6"/>
+      <stop offset="100%" stop-color="#ECE9E1"/>
+    </linearGradient>
+
+    <!-- Folded editorial indigo corner -->
+    <linearGradient id="fold-fill" x1="312" y1="90" x2="388" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A6B2FF"/>
+      <stop offset="55%" stop-color="#7C8CFF"/>
+      <stop offset="100%" stop-color="#5E6CE8"/>
+    </linearGradient>
+
+    <!-- Backslash indigo gradient -->
+    <linearGradient id="slash-fill" x1="164" y1="210" x2="210" y2="356" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8F9DFF"/>
+      <stop offset="100%" stop-color="#6372EC"/>
+    </linearGradient>
+
+    <!-- Soft drop shadow under the floating Archival Paper sheet -->
+    <filter id="page-shadow" x="-15%" y="-12%" width="130%" height="132%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#05060C" flood-opacity="0.62"/>
+    </filter>
 
     <clipPath id="squircle-clip">
       <rect x="20" y="20" width="472" height="472" rx="108"/>
@@ -90,72 +59,33 @@
   <!-- App Icon Squircle Base -->
   <g clip-path="url(#squircle-clip)">
     <rect x="20" y="20" width="472" height="472" rx="108" fill="url(#bg-base)"/>
-    <rect x="20" y="20" width="472" height="472" fill="url(#studio-dots)"/>
-    <rect x="20" y="20" width="472" height="472" fill="url(#bg-glow-top)"/>
-    <rect x="20" y="20" width="472" height="472" fill="url(#bg-glow-core)"/>
+    <rect x="20" y="20" width="472" height="472" fill="url(#well-dots)"/>
+    <rect x="20" y="20" width="472" height="472" fill="url(#bg-glow)"/>
   </g>
 
   <!-- Subtle glass rim -->
   <rect x="21.5" y="21.5" width="469" height="469" rx="106.5" stroke="url(#rim-stroke)" stroke-width="3"/>
 
-  <!-- Signature Aether Folded-Ribbon 'A' Mark -->
-  <g filter="url(#mark-shadow)">
-    <!-- Back Layer: Left Ascending Pillar -->
+  <!-- Floating Archival Paper Sheet -->
+  <g filter="url(#page-shadow)">
     <path
-      d="M 115 398
-         L 225 146.8
-         L 256 217.6
-         L 177 398
-         C 174.4 403.9 168.6 407.6 162.2 407.6
-         L 124.5 407.6
-         C 116.8 407.6 111.9 405.1 115 398 Z"
-      fill="url(#ribbon-left)"
+      d="M 142 90 H 312 L 388 166 V 402 C 388 414 378 424 366 424 H 142 C 130 424 120 414 120 402 V 112 C 120 100 130 90 142 90 Z"
+      fill="url(#page-fill)"
     />
-
-    <!-- Fold shadow cast by front right ribbon onto back left ribbon -->
+    <!-- Subtle cast shadow beneath the dog-ear fold -->
+    <path d="M 312 148 L 388 166 V 178 L 320 170 Z" fill="#18181B" fill-opacity="0.10"/>
+    <!-- Folded indigo dog-ear corner -->
     <path
-      d="M 225 146.8
-         L 256 217.6
-         L 235 265.6
-         L 204 194.8 Z"
-      fill="url(#fold-shadow)"
-    />
-
-    <!-- Front Layer: Apex Crest + Right Descending Pillar -->
-    <path
-      d="M 225 146.8
-         L 242 108
-         C 247.4 95.6 264.6 95.6 270 108
-         L 397 398
-         C 400.1 405.1 395.2 407.6 387.5 407.6
-         L 349.8 407.6
-         C 343.4 407.6 337.6 403.9 335 398
-         L 225 146.8 Z"
-      fill="url(#ribbon-right)"
-    />
-
-    <!-- Specular bevel along the front ribbon outer edge -->
-    <path
-      d="M 225.8 147.2
-         L 242.6 108.8
-         C 247.8 97.0 264.2 97.0 269.4 108.8
-         L 395.8 397.2"
-      stroke="url(#ribbon-edge)"
-      stroke-width="2.5"
-      stroke-linecap="round"
-      fill="none"
+      d="M 312 90 L 388 166 H 330 C 320 166 312 158 312 148 V 90 Z"
+      fill="url(#fold-fill)"
     />
   </g>
 
-  <!-- Suspended Celestial Aether Star Core -->
-  <g filter="url(#star-glow)">
-    <path
-      d="M 256 286
-         C 261.5 322 269 329.5 304 335
-         C 269 340.5 261.5 348 256 384
-         C 250.5 348 243 340.5 208 335
-         C 243 329.5 250.5 322 256 286 Z"
-      fill="url(#star-core)"
-    />
-  </g>
+  <!-- Typeset \T Mark -->
+  <path d="M 164 210 L 210 356" stroke="url(#slash-fill)" stroke-width="22" stroke-linecap="round"/>
+  <path d="M 224 222 H 348 M 286 222 V 352" stroke="#18181B" stroke-width="26" stroke-linecap="round"/>
+
+  <!-- Subtle prose baseline rules -->
+  <rect x="160" y="380" width="110" height="8" rx="4" fill="#D5D2CA"/>
+  <rect x="284" y="380" width="56" height="8" rx="4" fill="#7C8CFF" fill-opacity="0.65"/>
 </svg>

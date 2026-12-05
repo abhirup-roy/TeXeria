@@ -3,16 +3,6 @@
 version = 4
 
 [[package]]
-name = "aether-desktop"
-version = "0.1.0"
-dependencies = [
- "cocoa",
- "objc",
- "tao",
- "wry",
-]
-
-[[package]]
 name = "atk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1943,6 +1933,16 @@ dependencies = [
  "futf",
  "mac",
  "utf-8",
+]
+
+[[package]]
+name = "texeria-desktop"
+version = "0.1.0"
+dependencies = [
+ "cocoa",
+ "objc",
+ "tao",
+ "wry",
 ]
 
 [[package]]

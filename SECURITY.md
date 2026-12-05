@@ -2,12 +2,12 @@
 
 ## Security Architecture & Trust Boundaries
 
-Aether is designed as a **local-first** LaTeX studio that often opens `.tex` documents authored by collaborators or downloaded from external sources. Because LaTeX compilation and AI assistance both touch untrusted text, Aether enforces the following boundaries:
+TeXeria is designed as a **local-first** LaTeX studio that often opens `.tex` documents authored by collaborators or downloaded from external sources. Because LaTeX compilation and AI assistance both touch untrusted text, TeXeria enforces the following boundaries:
 
 1. **Loopback-only server:** The HTTP server binds exclusively to `127.0.0.1` (default port `4711`) and never exposes itself to the local network.
-2. **Project path containment (`safe()`):** Every client-supplied file path is resolved against the active project root (`WORK`). Absolute paths, `..` traversal, and dotfiles/dot-directories (such as `.git`, `.aether-history`, and `.aether.json`) are rejected before any filesystem operation.
+2. **Project path containment (`safe()`):** Every client-supplied file path is resolved against the active project root (`WORK`). Absolute paths, `..` traversal, and dotfiles/dot-directories (such as `.git`, `.texeria-history`, and `.texeria.json`) are rejected before any filesystem operation.
 3. **No `--shell-escape` by default:** `latexmk` runs without shell-escape unless explicitly enabled per project after a warning.
-4. **No API keys stored:** Aether invokes your locally installed AI CLI (`claude`, `codex`, or `agy`) using your existing subscription and stores no credentials.
+4. **No API keys stored:** TeXeria invokes your locally installed AI CLI (`claude`, `codex`, or `agy`) using your existing subscription and stores no credentials.
 5. **Prompt-injection & AI tool boundaries:**
    - **Claude (`claude`, default):** Ask and `⌘K` turns run with `--disallowed-tools '*' --strict-mcp-config` (text-only, zero tools). Opt-in **Agent** mode restricts tools to `Read,Edit,Write,Glob,Grep` with no shell and no network, and snapshots the workspace before every turn.
    - **Antigravity (`agy`):** Runs in `--sandbox` with `--disable-slash-commands`, denying shell commands and URL/web tools in both Ask and Agent modes (and denying file writes in Ask mode).

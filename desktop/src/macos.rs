@@ -137,7 +137,7 @@ pub fn enable_window_tabbing(ns_window: *mut c_void) {
         }
         // NSWindowTabbingModePreferred = 1
         let _: () = msg_send![win, setTabbingMode: 1 as NSInteger];
-        let _: () = msg_send![win, setTabbingIdentifier: nsstring("AetherDocumentWindow")];
+        let _: () = msg_send![win, setTabbingIdentifier: nsstring("TeXeriaDocumentWindow")];
     }
 }
 
@@ -233,7 +233,7 @@ pub fn install_dock_menu() {
 
             let new_win = NSMenuItem::alloc(nil).initWithTitle_action_keyEquivalent_(
                 nsstring("New Window"),
-                sel!(aetherMenuAction:),
+                sel!(texeriaMenuAction:),
                 nsstring(""),
             );
             let _: () = msg_send![new_win, setTarget: target];
